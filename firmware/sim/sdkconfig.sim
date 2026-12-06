@@ -1,0 +1,8 @@
+# Host-only LVGL changes for the simulator, applied on top of the board's config by
+# tools/gen_lv_conf.py. Keep this to what the host needs; everything else follows the board.
+# LVGL on pthreads instead of FreeRTOS
+CONFIG_LV_OS_PTHREAD=y
+# SDL window, mouse and keyboard
+CONFIG_LV_USE_SDL=y
+# Same as the boards (RGB565 panels)
+CONFIG_LV_COLOR_DEPTH_16=y
