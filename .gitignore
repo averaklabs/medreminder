@@ -30,3 +30,7 @@ dashboard/managed_components/
 dashboard/sdkconfig
 dashboard/sdkconfig.old
 dashboard/secrets.h
+
+# OS / editor files
+.DS_Store
+.vscode/
