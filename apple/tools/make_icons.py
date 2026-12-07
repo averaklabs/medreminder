@@ -176,8 +176,8 @@ def write_contents(folder, images):
 def main(src, font):
     plain = Image.open(src).convert("RGB")
     logo = plain
-    ios = ROOT / "MedDot/Assets.xcassets"
-    watch = ROOT / "MedDotWatch/Assets.xcassets"
+    ios = ROOT / "DidI/Assets.xcassets"
+    watch = ROOT / "DidIWatch/Assets.xcassets"
 
     # iOS: the Did I? icon (iOS rounds the corners)
     d = ios / "AppIcon.appiconset"

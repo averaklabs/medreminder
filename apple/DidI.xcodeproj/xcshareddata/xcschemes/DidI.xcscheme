@@ -16,9 +16,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A1D0D00000000000000000E1"
-               BuildableName = "MedDot.app"
-               BlueprintName = "MedDot"
-               ReferencedContainer = "container:MedDot.xcodeproj">
+               BuildableName = "DidI.app"
+               BlueprintName = "DidI"
+               ReferencedContainer = "container:DidI.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -46,9 +46,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A1D0D00000000000000000E1"
-            BuildableName = "MedDot.app"
-            BlueprintName = "MedDot"
-            ReferencedContainer = "container:MedDot.xcodeproj">
+            BuildableName = "DidI.app"
+            BlueprintName = "DidI"
+            ReferencedContainer = "container:DidI.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -63,9 +63,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A1D0D00000000000000000E1"
-            BuildableName = "MedDot.app"
-            BlueprintName = "MedDot"
-            ReferencedContainer = "container:MedDot.xcodeproj">
+            BuildableName = "DidI.app"
+            BlueprintName = "DidI"
+            ReferencedContainer = "container:DidI.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

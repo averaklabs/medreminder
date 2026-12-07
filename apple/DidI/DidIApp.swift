@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct MedDotApp: App {
+struct DidIApp: App {
     /// This device's own appearance (Settings > This device); never shared
     @AppStorage("appearance") private var appearance = Appearance.system.rawValue
 

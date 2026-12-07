@@ -4,7 +4,7 @@ margin so the pill's glow isn't clipped, and the "Did I?" wordmark in the icon's
 
 Same venv and font as make_icons.py. From apple/:
   python tools/make_splash_assets.py <path to Nunito[wght].ttf>
-Writes the SplashLogo and SplashWord image sets into MedDot/Assets.xcassets.
+Writes the SplashLogo and SplashWord image sets into DidI/Assets.xcassets.
 """
 import json
 import sys
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_icons as mi  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-ASSETS = ROOT / "MedDot/Assets.xcassets"
+ASSETS = ROOT / "DidI/Assets.xcassets"
 ART = 1024     # the icon's geometry
 PAD = 128      # transparent margin around it
 OUT = 1040     # SplashLogo px: drawn at 520 pt @2x
