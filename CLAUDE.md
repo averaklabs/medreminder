@@ -684,30 +684,31 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
 
   - **7i** (started 2026-11-25) **Did I?** (was Med Dot; App Store name "Did I? Medication Reminder",
     reserved in App Store Connect 2026-11-25; the name is for executive dysfunction's "did I take it?").
-    Only user-visible text says "Did I?": the project, targets, folders, bundle ids
-    (`com.averaklabs.meddot`), keychain service and `_meddot._udp` keep "MedDot" (bundle id is permanent
-    once published; changing it would mean re-pairing every device). A SwiftUI app in `apple/` (`MedDot.xcodeproj`,
-    Xcode 27.2, all OS 26.0+). Target `MedDot`: one multiplatform app for iPhone, iPad and
-    Apple TV (`com.averaklabs.meddot`); target `MedDot Watch` (`com.averaklabs.meddot.watchkitapp`)
-    is embedded in the iOS app only (platform filter). Folder-synced groups: `MedDot/`, `MedDotWatch/`
+    The project, targets and folders were renamed MedDot -> DidI on 2026-12-06; the bundle ids
+    (`com.averaklabs.meddot`), keychain services, `_meddot._udp` and the pairing salt `meddot-pair-v1`
+    keep "meddot" (bundle id is permanent once published; changing the others would mean re-pairing
+    every device). A SwiftUI app in `apple/` (`DidI.xcodeproj`,
+    Xcode 27.2, all OS 26.0+). Target `DidI`: one multiplatform app for iPhone, iPad and
+    Apple TV (`com.averaklabs.meddot`); target `DidI Watch` (`com.averaklabs.meddot.watchkitapp`)
+    is embedded in the iOS app only (platform filter). Folder-synced groups: `DidI/`, `DidIWatch/`
     (entry points, assets), `Shared/` (in both targets: `HomeStore.swift`, `DosesView.swift`).
     Reads dose status from Apple Home with HomeKit (entitlement + usage text on both targets):
     accessories with manufacturer "Averak Labs", On/Off = dose taken, the contact sensor open =
     overdue (7e); no firmware changes. The simulators have no real home ("No home found"): real
     data needs a device and a development team. Build checks (`apple/build/` is gitignored):
-    `xcodebuild -project MedDot.xcodeproj -scheme MedDot -destination 'generic/platform=iOS Simulator' -derivedDataPath build build`
-    (also `tvOS Simulator`; scheme `"MedDot Watch"` with `watchOS Simulator`). Keep its commits
+    `xcodebuild -project DidI.xcodeproj -scheme DidI -destination 'generic/platform=iOS Simulator' -derivedDataPath build build`
+    (also `tvOS Simulator`; scheme `"DidI Watch"` with `watchOS Simulator`). Keep its commits
     separate from firmware work.
     - 2026-11-25: runs on the iPhone (EDITH, iPhone Air, iOS 27.2) and the Living Room Apple TV
       (paired with Xcode over the network) and the Apple Watch, and lists every dose from Home
       with taken checks. Device run notes: the first debugger launch sits on a black screen for a
       while (lldb loading HomeKit's libraries), later ones are quick; Xcode showed the phone as
       "mismatched" / "no DDI" until `xcrun devicectl device info ddiServices --device <UDID>`
-      mounted the disk image; run the `MedDot` scheme on the phone (the watch app is embedded),
-      `MedDot Watch` only targets a watch. Watch Developer Mode only appears in its Settings after
+      mounted the disk image; run the `DidI` scheme on the phone (the watch app is embedded),
+      `DidI Watch` only targets a watch. Watch Developer Mode only appears in its Settings after
       Xcode has seen the watch (via the iPhone, Devices and Simulators). The watch simulator never
       grants HomeKit access.
-    - iPhone/iPad layout (`MedDot/PhoneDosesView.swift`, iOS only; TV and Watch still use the plain
+    - iPhone/iPad layout (`DidI/PhoneDosesView.swift`, iOS only; TV and Watch still use the plain
       `Shared/DosesView.swift`): banner date · time, next dose as a big card in its color (tap =
       take via the On/Off write, 10 s Undo strip; disabled until 60 min before), "All done today"
       card, today's rows in dose colors (hold: undo a taken one / take the due one). `Shared/Today.swift`
@@ -716,14 +717,14 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
       `dose_colors.c`, keep in step) from the serial's `-C<index>`; slate if missing. The serial is
       read via its HAP type id (`HMCharacteristicTypeSerialNumber` is deprecated but still works).
       Checked 2026-11-25: colors match the C5.
-    - Apple TV (`MedDot/TVDashboardView.swift`, 2026-11-25): the bedroom panel's layout and colors
+    - Apple TV (`DidI/TVDashboardView.swift`, 2026-11-25): the bedroom panel's layout and colors
       (banner date · time with the badge and Settings; three columns: today's doses over the
       next-dose card | calendar | weather over timer). Focus starts on the card; focus = lift + glow
       in the item's own color (`FocusRing`). Select the card to take, a taken row to undo.
-      - Weather (`MedDot/Weather.swift`): Open-Meteo like the panel, °F, 15 min, + the next 5 hours;
+      - Weather (`DidI/Weather.swift`): Open-Meteo like the panel, °F, 15 min, + the next 5 hours;
         location = the TV's own (asked once, rounded to ~1 km) or Settings > Weather location (city /
         ZIP via MapKit search, this device only); the title shows the city.
-      - Calendar (`MedDot/CalendarFeed.swift`): the panel's iCalendar rules in Swift (RRULE
+      - Calendar (`DidI/CalendarFeed.swift`): the panel's iCalendar rules in Swift (RRULE
         DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, UNTIL, COUNT, BYDAY incl. "2SU"/"-1FR", BYMONTHDAY,
         BYMONTH, EXDATE, TZID), 14 days. Checked against python-dateutil on a synthetic feed (every
         rule, both DST changes, a year end) and on the real Cozi feed (counts/times only): identical.
@@ -731,9 +732,9 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
         The simulator can't paste: `SIMCTL_CHILD_DIDI_CALENDAR_URL=<url> xcrun simctl launch ...`
         (simulator builds only). "Name:" prefix -> initial badge, "All" purple, others a fixed color
         per name (sum of the name's characters into a 6-color list: Evan red, Karen royal blue).
-      - Timer (`MedDot/TVTimer.swift`): 5-60 min, Start/Pause/Resume/Reset; "Timer done" full screen
+      - Timer (`DidI/TVTimer.swift`): 5-60 min, Start/Pause/Resume/Reset; "Timer done" full screen
         + the C5 chime every 10 s for 2 min; screen saver off while running.
-      - Keep on screen (`MedDot/TVAmbient.swift`, Settings > This device, off by default): screen saver
+      - Keep on screen (`DidI/TVAmbient.swift`, Settings > This device, off by default): screen saver
         off while open; burn-in protection: ambient after 5 min without a remote press (1 min at
         night) = black with one drifting block (time, next dose with its color stripe, timer); any
         press (incl. Menu) wakes, a due/overdue dose wakes it by itself; night 2130-0630 = the block
@@ -754,12 +755,12 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
         (the calendar/weather can't take focus; swipes from the doses/timer found nothing).
         Profiling the TV: `xctrace record --template 'Time Profiler' --device <udid> --launch --
         com.averaklabs.meddot` (attaching to the running app failed), dSYM via `dsymutil` on
-        `MedDot.debug.dylib`, `xctrace symbolicate`, then export the time-profile table.
+        `DidI.debug.dylib`, `xctrace symbolicate`, then export the time-profile table.
       - No Appearance setting on the TV (the dashboard is always dark).
       - Banner (2026-11-26): badge + "Did I?" (aqua #67E8F9) on the left; date and time
         ("THU 26 NOV · 09:26 hrs") in the logo's font, Nunito Black, bundled as
-        `MedDot/Fonts/Nunito-Black.ttf` (a static wght-1000 instance of the variable font, names
-        set to "Nunito Black" / `Nunito-Black`; `UIAppFonts` in `MedDot-Info.plist`; OFL next to it,
+        `DidI/Fonts/Nunito-Black.ttf` (a static wght-1000 instance of the variable font, names
+        set to "Nunito Black" / `Nunito-Black`; `UIAppFonts` in `DidI-Info.plist`; OFL next to it,
         no reserved font name). `Dash.brand(size)`.
       - The calendar and weather tiles are buttons (glow, 2% lift: `FocusRing(lift: FocusRing.tile)`).
         Weather -> `WeatherForecast` (2026-11-26): now + the next 12 hours on top, then today and
@@ -803,8 +804,8 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
       - Known trade-off: violet and royal are close in lightness, so in iOS tinted (grayscale)
         mode the halves nearly merge; the aqua ? carries it. Lighter royal #3B82F6 is the fallback
         if that matters.
-    - **Apple TV splash** (`MedDot/TVSplashView.swift`, 2026-11-26, written in the desktop app;
-      checked on the real TV): `TVSplashHost { TVDashboardView() }` in `MedDotApp` lays the splash over the
+    - **Apple TV splash** (`DidI/TVSplashView.swift`, 2026-11-26, written in the desktop app;
+      checked on the real TV): `TVSplashHost { TVDashboardView() }` in `DidIApp` lays the splash over the
       dashboard at launch (the dashboard and Home load underneath) and fades it out (0.4 s).
       Approved from a claude.ai preview ("Did I? Apple TV splash", Rack focus). ~4.5 s, any remote
       press (Select, Play/Pause, a swipe, Menu) skips it. Times in s; layout in a 1920x1080 design
@@ -834,7 +835,7 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
       the app link (7j, `Shared/AppLink.swift`: NWBrowser `_meddot._udp`, CryptoKit pairing, key +
       counter in the keychain, counter = max(last + 1, seconds since 2024 x 16)): pair/unpair,
       Overdue after, Doses list (`DosePill` rows like the home page) + editor (name, hour/minute,
-      repeat, the C5's 18 picker colors). `MedDot-Info.plist` adds NSBonjourServices (merged with
+      repeat, the C5's 18 picker colors). `DidI-Info.plist` adds NSBonjourServices (merged with
       the generated plist). Tested on the iPhone 2026-11-25: pair, add/delete a dose. TV not yet.
 
   - **7j** (started 2026-11-25) **app link**: the Med Dot app changes the C5's shared state over IP

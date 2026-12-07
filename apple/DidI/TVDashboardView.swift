@@ -284,7 +284,7 @@ private enum Dash {
     static let top: CGFloat = 50
     static let pad: CGFloat = 32
     static let banner: CGFloat = 80
-    /// The logo's font (Nunito Black, bundled: MedDot/Fonts, OFL) for the banner and the name
+    /// The logo's font (Nunito Black, bundled: DidI/Fonts, OFL) for the banner and the name
     static func brand(_ size: CGFloat) -> Font { .custom("Nunito-Black", size: size) }
     /// The logo's "?" aqua
     static let brandColor = Color(hex: 0x67e8f9)

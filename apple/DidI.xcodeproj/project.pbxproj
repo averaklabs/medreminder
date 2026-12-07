@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A1D0D0000000000000000016 /* MedDot Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A1D0D00000000000000000A2 /* MedDot Watch.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1D0D0000000000000000016 /* DidI Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A1D0D00000000000000000A2 /* DidI Watch.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -16,7 +16,7 @@
 			containerPortal = A1D0D0000000000000000001 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = A1D0D00000000000000000E2;
-			remoteInfo = "MedDot Watch";
+			remoteInfo = "DidI Watch";
 		};
 /* End PBXContainerItemProxy section */
 
@@ -27,7 +27,7 @@
 			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
 			dstSubfolderSpec = 16;
 			files = (
-				A1D0D0000000000000000016 /* MedDot Watch.app in Embed Watch Content */,
+				A1D0D0000000000000000016 /* DidI Watch.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -35,14 +35,14 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		A1D0D00000000000000000A1 /* MedDot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MedDot.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A1D0D00000000000000000A2 /* MedDot Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "MedDot Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1D0D00000000000000000A1 /* DidI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DidI.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1D0D00000000000000000A2 /* DidI Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "DidI Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A1D0D00000000000000000B1 /* MedDot */ = {
+		A1D0D00000000000000000B1 /* DidI */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = MedDot;
+			path = DidI;
 			sourceTree = "<group>";
 		};
 		A1D0D00000000000000000B2 /* Shared */ = {
@@ -50,9 +50,9 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
-		A1D0D00000000000000000B3 /* MedDotWatch */ = {
+		A1D0D00000000000000000B3 /* DidIWatch */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = MedDotWatch;
+			path = DidIWatch;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -79,8 +79,8 @@
 			isa = PBXGroup;
 			children = (
 				A1D0D00000000000000000B2 /* Shared */,
-				A1D0D00000000000000000B1 /* MedDot */,
-				A1D0D00000000000000000B3 /* MedDotWatch */,
+				A1D0D00000000000000000B1 /* DidI */,
+				A1D0D00000000000000000B3 /* DidIWatch */,
 				A1D0D00000000000000000D2 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -88,8 +88,8 @@
 		A1D0D00000000000000000D2 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A1D0D00000000000000000A1 /* MedDot.app */,
-				A1D0D00000000000000000A2 /* MedDot Watch.app */,
+				A1D0D00000000000000000A1 /* DidI.app */,
+				A1D0D00000000000000000A2 /* DidI Watch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -97,9 +97,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A1D0D00000000000000000E1 /* MedDot */ = {
+		A1D0D00000000000000000E1 /* DidI */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A1D0D00000000000000000F2 /* Build configuration list for PBXNativeTarget "MedDot" */;
+			buildConfigurationList = A1D0D00000000000000000F2 /* Build configuration list for PBXNativeTarget "DidI" */;
 			buildPhases = (
 				A1D0D0000000000000000011 /* Sources */,
 				A1D0D00000000000000000C1 /* Frameworks */,
@@ -112,17 +112,17 @@
 				A1D0D0000000000000000017 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				A1D0D00000000000000000B1 /* MedDot */,
+				A1D0D00000000000000000B1 /* DidI */,
 				A1D0D00000000000000000B2 /* Shared */,
 			);
-			name = MedDot;
-			productName = MedDot;
-			productReference = A1D0D00000000000000000A1 /* MedDot.app */;
+			name = DidI;
+			productName = DidI;
+			productReference = A1D0D00000000000000000A1 /* DidI.app */;
 			productType = "com.apple.product-type.application";
 		};
-		A1D0D00000000000000000E2 /* MedDot Watch */ = {
+		A1D0D00000000000000000E2 /* DidI Watch */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A1D0D00000000000000000F3 /* Build configuration list for PBXNativeTarget "MedDot Watch" */;
+			buildConfigurationList = A1D0D00000000000000000F3 /* Build configuration list for PBXNativeTarget "DidI Watch" */;
 			buildPhases = (
 				A1D0D0000000000000000013 /* Sources */,
 				A1D0D00000000000000000C2 /* Frameworks */,
@@ -134,11 +134,11 @@
 			);
 			fileSystemSynchronizedGroups = (
 				A1D0D00000000000000000B2 /* Shared */,
-				A1D0D00000000000000000B3 /* MedDotWatch */,
+				A1D0D00000000000000000B3 /* DidIWatch */,
 			);
-			name = "MedDot Watch";
-			productName = "MedDot Watch";
-			productReference = A1D0D00000000000000000A2 /* MedDot Watch.app */;
+			name = "DidI Watch";
+			productName = "DidI Watch";
+			productReference = A1D0D00000000000000000A2 /* DidI Watch.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -159,7 +159,7 @@
 					};
 				};
 			};
-			buildConfigurationList = A1D0D00000000000000000F1 /* Build configuration list for PBXProject "MedDot" */;
+			buildConfigurationList = A1D0D00000000000000000F1 /* Build configuration list for PBXProject "DidI" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -173,8 +173,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A1D0D00000000000000000E1 /* MedDot */,
-				A1D0D00000000000000000E2 /* MedDot Watch */,
+				A1D0D00000000000000000E1 /* DidI */,
+				A1D0D00000000000000000E2 /* DidI Watch */,
 			);
 		};
 /* End PBXProject section */
@@ -217,7 +217,7 @@
 		A1D0D0000000000000000017 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			platformFilter = ios;
-			target = A1D0D00000000000000000E2 /* MedDot Watch */;
+			target = A1D0D00000000000000000E2 /* DidI Watch */;
 			targetProxy = A1D0D0000000000000000018 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -284,13 +284,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = MedDot.entitlements;
+				CODE_SIGN_ENTITLEMENTS = DidI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = VST7LNA8SW;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "MedDot-Info.plist";
+				INFOPLIST_FILE = "DidI-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Did I?";
 				INFOPLIST_KEY_NSHomeKitUsageDescription = "Did I? reads today's doses from your Pill Reminder in Apple Home.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Did I? finds your Pill Reminder on the home network to change doses and settings.";
@@ -327,13 +327,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = MedDot.entitlements;
+				CODE_SIGN_ENTITLEMENTS = DidI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = VST7LNA8SW;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "MedDot-Info.plist";
+				INFOPLIST_FILE = "DidI-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Did I?";
 				INFOPLIST_KEY_NSHomeKitUsageDescription = "Did I? reads today's doses from your Pill Reminder in Apple Home.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Did I? finds your Pill Reminder on the home network to change doses and settings.";
@@ -369,7 +369,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = MedDotWatch.entitlements;
+				CODE_SIGN_ENTITLEMENTS = DidIWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = VST7LNA8SW;
@@ -402,7 +402,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = MedDotWatch.entitlements;
+				CODE_SIGN_ENTITLEMENTS = DidIWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = VST7LNA8SW;
@@ -433,7 +433,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A1D0D00000000000000000F1 /* Build configuration list for PBXProject "MedDot" */ = {
+		A1D0D00000000000000000F1 /* Build configuration list for PBXProject "DidI" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1D0D0000000000000000021 /* Debug */,
@@ -442,7 +442,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A1D0D00000000000000000F2 /* Build configuration list for PBXNativeTarget "MedDot" */ = {
+		A1D0D00000000000000000F2 /* Build configuration list for PBXNativeTarget "DidI" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1D0D0000000000000000023 /* Debug */,
@@ -451,7 +451,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A1D0D00000000000000000F3 /* Build configuration list for PBXNativeTarget "MedDot Watch" */ = {
+		A1D0D00000000000000000F3 /* Build configuration list for PBXNativeTarget "DidI Watch" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1D0D0000000000000000025 /* Debug */,
