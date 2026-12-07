@@ -94,6 +94,8 @@ static dose_state_t s_states[DOSE_MAX];
 static time_t s_next_alert;       /* 0 = no alert pending */
 static time_t s_snooze_end;       /* main unit: 0 = not snoozed */
 static int s_snoozes;             /* main unit: used in this overdue spell */
+static time_t s_final_start;      /* main unit: when the last snooze ended (0: not yet) */
+static bool s_quiet_logged;       /* main unit: "the panel alerts" logged for this spell */
 static uint16_t s_snooze_code;    /* node: as the main unit sent it */
 static uint8_t s_today = DOSE_DAILY; /* today's weekday bit; all days until the clock is set */
 static bool s_dirty;              /* changed outside doses_tick: report it on the next tick */
@@ -596,7 +598,7 @@ static bool apply_home_requests(void)
             }
         }
     }
-    /* Taken, undone or snoozed from a node (shake, dashboard); same rules */
+    /* Taken, undone or snoozed from a node (tilt, dashboard); same rules */
     node_req_t req;
     while (node_sync_next_request(&uid, &req)) {
         if (req == NODE_REQ_SNOOZE) {
@@ -637,6 +639,21 @@ static bool any_overdue(void)
 }
 #endif
 
+/* Every overdue dose is a bedroom dose (dose_is_bedroom): the panel by the bed alerts for them */
+static bool bedroom_only(void)
+{
+    bool any = false;
+    for (int i = 0; i < s_count; i++) {
+        if (s_states[i] == DOSE_OVERDUE) {
+            if (!dose_is_bedroom(s_defs[i].minute, s_overdue_min)) {
+                return false;
+            }
+            any = true;
+        }
+    }
+    return any;
+}
+
 /* Main unit: what the snapshot carries (nodes keep the main unit's) */
 static void update_snooze_code(void)
 {
@@ -648,6 +665,11 @@ static void update_snooze_code(void)
         until = tm.tm_hour * 60 + tm.tm_min;
     }
     uint16_t code = DOSE_SNOOZE_CODE(until, DOSE_SNOOZE_MAX - s_snoozes);
+    if (!s_snooze_end && s_final_start) {
+        struct tm tm;
+        localtime_r(&s_final_start, &tm);
+        code = DOSE_SNOOZE_FINAL_CODE(tm.tm_hour * 60 + tm.tm_min);
+    }
     if (code != s_snooze_code) {
         s_snooze_code = code;
         s_dirty = true;
@@ -721,6 +743,7 @@ bool doses_tick(time_t now)
         s_next_alert = 0;
         s_snooze_end = 0;
         s_snoozes = 0;
+        s_final_start = 0;
         save_taken();
     }
 
@@ -743,6 +766,8 @@ bool doses_tick(time_t now)
         s_next_alert = 0;
         s_snooze_end = 0; /* the spell is over: a later one gets all its snoozes */
         s_snoozes = 0;
+        s_final_start = 0;
+        s_quiet_logged = false;
     } else {
         if (s_snooze_end && newly_overdue) {
             ESP_LOGI(TAG, "another dose is overdue: snooze over");
@@ -754,10 +779,24 @@ bool doses_tick(time_t now)
             matter_dev_renotify(); /* Home: another notification */
         }
         if (!s_snooze_end && (!s_next_alert || now >= s_next_alert)) {
-            audio_play(AUDIO_ALERT);
+            if (bedroom_only() && node_sync_panel_up()) {
+                if (!s_quiet_logged) {
+                    ESP_LOGI(TAG, "bedroom dose overdue: the panel alerts, no chime here");
+                    s_quiet_logged = true;
+                }
+            } else {
+                audio_play(AUDIO_ALERT);
+                s_quiet_logged = false;
+            }
             s_next_alert = now + ALERT_REPEAT_MIN * 60;
         }
     }
+#if !CONFIG_MEDREMINDER_ROLE_NODE
+    if (overdue && s_snoozes >= DOSE_SNOOZE_MAX && !s_snooze_end && !s_final_start) {
+        s_final_start = now;
+        ESP_LOGI(TAG, "all snoozes used: final stage");
+    }
+#endif
     update_snooze_code();
     changed |= s_dirty; /* the snooze changed */
     s_dirty = false;

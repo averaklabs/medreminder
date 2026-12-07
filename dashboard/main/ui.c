@@ -15,6 +15,10 @@
  * calendar; the weather). The screen is off unless tapped (the first tap only wakes it, at
  * NIGHT_PCT; off again NIGHT_WAKE_MS after the last touch) or a dose is overdue and not snoozed:
  * then it stays on, brighter after each snooze used (NIGHT_STAGE_PCT), flashing once all are used.
+ * Overdue screen and sound count bedroom doses only (bedroom_overdue, dose_is_bedroom: at 2000 or later,
+ * or going overdue in the night window; a dose missed by day stays the C5's).
+ * Overdue sound (alert_update): ALERT_VOLUME by snoozes used, every ALERT_REPEAT_MIN; once all are used,
+ * every ALERT_FINAL_REPEAT_MIN, louder every ALERT_FINAL_STEP_MIN, until taken or midnight.
  * A moon / sun button bottom center switches by hand: night until the next NIGHT_END, or the day
  * screen at night at DAY_AT_NIGHT_PCT until DAY_AT_NIGHT_MS untouched (or a dose turns overdue).
  * Dose states are worked out here from the node's snapshot exactly as the C5 does (doses.c). */
@@ -27,6 +31,7 @@
 
 #include <esp_log.h>
 
+#include "audio.h"
 #include "board.h"
 #include "calendar.h"
 #include "doses.h"
@@ -114,8 +119,8 @@ static const char *TAG = "ui";
 
 /* Night mode (times in minutes of the day) */
 #define NIGHT_TEST 0 /* 1: always night (testing) */
-#define NIGHT_START (21 * 60 + 30)
-#define NIGHT_END (6 * 60 + 30)
+#define NIGHT_START DOSE_NIGHT_START /* shared with the C5 (doses.h) */
+#define NIGHT_END DOSE_NIGHT_END
 #define NIGHT_WAKE_MS 30000
 #define NIGHT_PCT 12 /* backlight when woken (picked in a dark room) */
 #define FLASH_LO_PCT 45 /* all snoozes used: flashing between these, 1 s each */
@@ -1203,6 +1208,26 @@ static void mode_button(lv_obj_t *scr, bool night)
 
 /* ---- night screen: red on black, three full-height tiles ---- */
 
+/* An overdue dose that is the bedroom's to alert for (dose_is_bedroom: a bedtime dose, or one that
+ * went overdue in the night window). A dose missed by day stays the C5's (no light or sound all
+ * night); the C5 uses the same rule to stay quiet while this panel is connected. */
+static int bedroom_overdue_index(void)
+{
+    for (int i = 0; i < s_view.doses.count; i++) {
+        int m = s_view.doses.defs[i].minute;
+        if (s_states[i] == DOSE_OVERDUE && dose_is_bedroom(m, s_view.doses.overdue_min)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static bool bedroom_overdue(void)
+{
+    return bedroom_overdue_index() >= 0;
+}
+
+
 static lv_obj_t *night_tile(lv_obj_t *parent, int col, const char *title)
 {
     lv_obj_t *t = plain_obj(parent);
@@ -1289,7 +1314,9 @@ static void build_night_dose(void)
     lv_obj_set_flex_flow(t, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_clip_corner(t, true, 0);
     lv_obj_set_style_border_post(t, true, 0); /* over the stripe */
-    int i = s_next;
+    /* The bedroom dose that is overdue (the one alerting), else the next one */
+    int i = bedroom_overdue_index();
+    i = i >= 0 ? i : s_next;
     if (i >= 0) {
         lv_obj_t *stripe = plain_obj(t);
         lv_obj_set_size(stripe, NIGHT_STRIPE_W, LV_PCT(100));
@@ -1534,11 +1561,11 @@ static bool night_now(void)
 #endif
 }
 
-/* -1: nothing overdue, or snoozed (the screen may go off); else snoozes used so far (0 ...
+/* -1: no bedroom dose overdue, or snoozed (the screen may go off); else snoozes used so far (0 ...
  * DOSE_SNOOZE_MAX; DOSE_SNOOZE_MAX = all used, the last stage) */
 static int night_stage(void)
 {
-    if (s_next < 0 || s_states[s_next] != DOSE_OVERDUE) {
+    if (!bedroom_overdue()) {
         return -1;
     }
     uint16_t code = s_view.doses.snooze;
@@ -1547,6 +1574,70 @@ static int night_stage(void)
     }
     int used = DOSE_SNOOZE_MAX - DOSE_SNOOZE_LEFT(code);
     return used < 0 ? 0 : used > DOSE_SNOOZE_MAX ? DOSE_SNOOZE_MAX : used;
+}
+
+/* ---- overdue sound (bedroom doses: BED time or overdue in the night window) ---- */
+
+#define ALERT_TEST 0 /* 1: minutes become seconds (repeats, the final ramp) */
+#if ALERT_TEST
+#define ALERT_MIN_MS 1000
+#else
+#define ALERT_MIN_MS 60000
+#endif
+#define ALERT_REPEAT_MIN 5 /* as the C5 */
+#define ALERT_FINAL_REPEAT_MIN 2
+#define ALERT_FINAL_STEP_MIN 10
+#define ALERT_FINAL_STEP 5
+static const uint8_t ALERT_VOLUME[DOSE_SNOOZE_MAX + 1] = {15, 30, 45, 60, 75}; /* by snoozes used */
+
+static int s_alert_stage = -1;
+static uint32_t s_alert_next, s_alert_final_since; /* lv_tick; final_since 0 = not reached */
+
+/* Minutes since the final stage began: from the C5 (DOSE_SNOOZE_FINAL, survives a panel restart),
+ * else since this panel saw it begin */
+static int final_minutes(void)
+{
+    int start = DOSE_SNOOZE_FINAL(s_view.doses.snooze);
+    if (start >= 0 && clock_ok()) {
+        time_t now = time(NULL);
+        struct tm tm;
+        localtime_r(&now, &tm);
+        return (tm.tm_hour * 60 + tm.tm_min - start + 1440) % 1440;
+    }
+    return (int)(lv_tick_elaps(s_alert_final_since) / ALERT_MIN_MS);
+}
+
+/* Every tick. The C5 tracks the snoozes; the stage comes from its state (night_stage: bedroom
+ * doses only). */
+static void alert_update(int stage)
+{
+    if (stage < 0) {
+        if (s_alert_stage >= 0) {
+            ESP_LOGI(TAG, "overdue sound off");
+        }
+        s_alert_stage = -1;
+        if (!bedroom_overdue()) {
+            s_alert_final_since = 0; /* taken (a snooze keeps it) */
+        }
+        return;
+    }
+    uint32_t now = lv_tick_get();
+    bool final = stage == DOSE_SNOOZE_MAX;
+    if (final && !s_alert_final_since) {
+        s_alert_final_since = now ? now : 1;
+    }
+    if (stage == s_alert_stage && (int32_t)(now - s_alert_next) < 0) {
+        return;
+    }
+    int volume = ALERT_VOLUME[stage];
+    if (final) {
+        volume += ALERT_FINAL_STEP * (final_minutes() / ALERT_FINAL_STEP_MIN);
+        volume = volume > 100 ? 100 : volume;
+    }
+    ESP_LOGI(TAG, "overdue sound: stage %d, volume %d", stage, volume);
+    audio_play(AUDIO_ALERT, volume);
+    s_alert_stage = stage;
+    s_alert_next = now + (final ? ALERT_FINAL_REPEAT_MIN : ALERT_REPEAT_MIN) * ALERT_MIN_MS;
 }
 
 static void set_off(bool off)
@@ -1596,6 +1687,7 @@ static void power_update(void)
         return;
     }
     int stage = night_stage();
+    alert_update(stage);
     bool night = want_night(stage);
     if (night != s_night_mode) {
         s_night_mode = night;

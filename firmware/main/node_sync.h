@@ -31,6 +31,10 @@ typedef enum { NODE_REQ_TAKE, NODE_REQ_UNDO, NODE_REQ_SNOOZE } node_req_t;
 void node_sync_request(uint8_t uid, node_req_t req);
 bool node_sync_next_request(uint8_t *uid, node_req_t *req);
 
+/* Main unit: a node reported a dashboard panel polling it, recently (the main unit then leaves
+ * bedroom doses' chime to the panel) */
+bool node_sync_panel_up(void);
+
 /* Node: the main unit was heard from recently */
 bool node_sync_connected(void);
 

@@ -7,6 +7,8 @@
  *     / "Due now" / a "Late 42 min" badge under it
  *   - today's doses as dots along the bottom (filled when taken), the version under them, and a
  *     "Not synced" badge when the main unit hasn't been heard from (node_sync.c)
+ *   - tilt the node and set it back (imu_tilt.c) to take the middle dose, from TAKE_EARLY_MIN
+ *     before its time; while it's tilted the "when" line says what setting it down will do
  * Not commissioned yet: the Matter QR and manual code instead (no touch, so no Settings page to
  * find them on); a static "Pairing" screen while Home sets it up (nothing animates: the C6 has one
  * core for Matter and LVGL), then "Paired" for 10 s. */
@@ -24,7 +26,7 @@
 #include "fonts/fonts.h"
 #include "fw_version.h"
 #include "icons/icons.h"
-#include "imu_shake.h"
+#include "imu_tilt.h"
 #include "matter_info.h"
 #include "node_sync.h"
 #include "time_sync.h"
@@ -47,6 +49,8 @@ static const char *TAG = "ui_round";
 #define BADGE_TEXT 0xb91c1c
 #define QR_SIZE 136
 #define PAIRED_MS 10000
+#define TAKE_EARLY_MIN 60 /* the tilt takes a dose from this long before its time */
+#define TILT_POLL_MS 100
 
 typedef enum { MODE_SETUP_CODE, MODE_PAIRING, MODE_PAIRED, MODE_DOSES } screen_mode_t;
 
@@ -58,6 +62,7 @@ static screen_mode_t s_mode;
 static bool s_connected;        /* node_sync_connected() as last drawn */
 static uint32_t s_fg, s_fg2;    /* text on the current background: main, secondary */
 static unsigned s_completions;  /* matter_pairing_completions() last seen */
+static bool s_tilted;           /* imu_tilt_tilted() as last shown */
 static uint32_t s_paired_at;     /* tick when the last pairing completed */
 
 static lv_obj_t *plain_obj(lv_obj_t *parent)
@@ -135,9 +140,14 @@ static void build_ring(lv_obj_t *scr, uint32_t color, bool blink)
  * runs, "Late 42 min" takes turns with "Quiet until 2251" (QUIET_FLIP_S each; the node can't
  * snooze: no touch, no exposed button) */
 #define QUIET_FLIP_S 3
+static bool tilt_armed(void);
 static void update_when_label(void)
 {
     if (!s_when_label || s_next < 0) {
+        return;
+    }
+    if (s_tilted) {
+        lv_label_set_text(s_when_label, tilt_armed() ? "Set down to take" : "Not due yet");
         return;
     }
     if (!time_is_valid()) {
@@ -377,19 +387,51 @@ static void build(void)
     label_at(s_screen, fw_version_short(), &inter_8, s_fg2, s_connected ? 214 : 228);
 }
 
-/* Shake: ask the main unit to take the next dose; the screen moves on when its new
- * state arrives (about a second). Without the main unit nothing happens ("Not synced" shows). */
-static void on_shake(void)
+/* The tilt takes the middle dose: one is due (or within TAKE_EARLY_MIN of it) and the main unit
+ * is there to take it. Moving the node at other times does nothing. */
+static bool tilt_armed(void)
 {
-    ui_sleep_wake("shake");
-    if (s_mode != MODE_DOSES || s_next < 0 || !node_sync_connected()) {
-        ESP_LOGI(TAG, "shake: nothing to take");
+    if (s_mode != MODE_DOSES || s_next < 0 || !node_sync_connected() || !time_is_valid()) {
+        return false;
+    }
+    if (dose_state(s_next) == DOSE_OVERDUE) {
+        return true;
+    }
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    return dose_def(s_next)->minute - (tm.tm_hour * 60 + tm.tm_min) <= TAKE_EARLY_MIN;
+}
+
+/* Tilted and set back: ask the main unit to take the middle dose; the screen moves on when its new
+ * state arrives (about a second) */
+static void on_tilt_done(void)
+{
+    if (!tilt_armed()) {
+        ESP_LOGI(TAG, "tilt: nothing due to take");
         return;
     }
-    ESP_LOGI(TAG, "shake: taking %s", dose_name(s_next));
+    ESP_LOGI(TAG, "tilt: taking %s", dose_name(s_next));
     node_sync_request(dose_def(s_next)->uid, NODE_REQ_TAKE);
     if (s_when_label) {
         lv_label_set_text(s_when_label, "Taking...");
+    }
+}
+
+/* Every TILT_POLL_MS: the tilt message (wakes the screen) and a finished gesture */
+static void tilt_cb(lv_timer_t *t)
+{
+    (void)t;
+    bool tilted = imu_tilt_tilted();
+    if (tilted != s_tilted) {
+        s_tilted = tilted;
+        if (tilted) {
+            ui_sleep_wake("tilt");
+        }
+        update_when_label();
+    }
+    if (imu_tilt_take()) {
+        on_tilt_done();
     }
 }
 
@@ -404,9 +446,6 @@ static void tick_cb(lv_timer_t *t)
         (mode == MODE_DOSES && (changed || doses_next() != s_next || node_sync_connected() != s_connected))) {
         s_mode = mode;
         build();
-    }
-    if (imu_shake_take()) {
-        on_shake();
     }
     if (!s_time_label || !time_is_valid()) {
         return;
@@ -440,6 +479,7 @@ void ui_home_create(lv_obj_t *scr)
     s_mode = current_mode();
     build();
     lv_timer_create(tick_cb, 1000, NULL);
+    lv_timer_create(tilt_cb, TILT_POLL_MS, NULL);
     tick_cb(NULL);
 }
 

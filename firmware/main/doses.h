@@ -112,11 +112,32 @@ typedef struct {
     dose_def_t defs[DOSE_MAX];
 } doses_snapshot_t;
 #define DOSES_SNAPSHOT_LEN(count) (offsetof(doses_snapshot_t, defs) + (count) * sizeof(dose_def_t))
-/* snooze: bits 0-10 the minute of the day it ends + 1 (0 = not snoozed), bits 12-14 snoozes left */
+/* snooze: bits 12-14 snoozes left; bits 0-10 a minute of the day + 1 (0 = none): with bit 11
+ * clear, when the running snooze ends; with bit 11 set (none left, not snoozed), when the last
+ * snooze ended (the bedroom panel's final stage). Older units read bit 11 set as a snooze. */
+#define DOSE_SNOOZE_FINAL_BIT 0x800
 #define DOSE_SNOOZE_CODE(until_min, left) \
     ((uint16_t)(((until_min) < 0 ? 0 : ((until_min) % 1440) + 1) | ((left) & 7) << 12))
-#define DOSE_SNOOZE_UNTIL(code) ((int)((code) & 0x7ff) - 1)
+#define DOSE_SNOOZE_FINAL_CODE(start_min) ((uint16_t)((((start_min) % 1440) + 1) | DOSE_SNOOZE_FINAL_BIT))
+#define DOSE_SNOOZE_UNTIL(code) ((code) & DOSE_SNOOZE_FINAL_BIT ? -1 : (int)((code) & 0x7ff) - 1)
 #define DOSE_SNOOZE_LEFT(code) ((int)((code) >> 12) & 7)
+#define DOSE_SNOOZE_FINAL(code) ((code) & DOSE_SNOOZE_FINAL_BIT ? (int)((code) & 0x7ff) - 1 : -1)
+
+/* Bedroom doses (the dashboard panel by the bed alerts for these; the main unit stays quiet for
+ * them while a panel is connected): a dose at DOSE_BED_MIN or later, or one that goes overdue in
+ * the night window. A dose missed by day stays the main unit's. */
+#define DOSE_BED_MIN (20 * 60)
+#define DOSE_NIGHT_START (21 * 60 + 30)
+#define DOSE_NIGHT_END (6 * 60 + 30)
+static inline bool dose_in_night(int minute)
+{
+    minute %= 1440;
+    return minute >= DOSE_NIGHT_START || minute < DOSE_NIGHT_END;
+}
+static inline bool dose_is_bedroom(int minute, int overdue_min)
+{
+    return minute >= DOSE_BED_MIN || dose_in_night(minute + overdue_min);
+}
 
 void doses_get_snapshot(doses_snapshot_t *s);
 /* Node: replace the schedule, taken flags and overdue setting with the main unit's (saved) */

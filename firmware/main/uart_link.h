@@ -13,6 +13,9 @@ extern "C" {
  * CONFIG_MEDREMINDER_UART_LINK_GPIO have one; a no-op elsewhere. */
 void uart_link_start(void);
 
+/* A dashboard panel polled within the last few seconds (false on boards without the link) */
+bool uart_link_panel_connected(void);
+
 /* Doses task, every tick: what this device holds now (sent to the panel when its copy is old) */
 void uart_link_publish(const doses_snapshot_t *snap);
 

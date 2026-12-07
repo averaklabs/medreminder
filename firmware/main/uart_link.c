@@ -50,6 +50,8 @@ static SemaphoreHandle_t s_lock;
 static doses_snapshot_t s_mine; /* doses task -> here */
 static uint32_t s_mine_crc;
 static uint8_t s_frame[HDR_LEN + MAX_PAYLOAD + 4];
+#define PANEL_UP_MS 3000 /* the panel polls every 200 ms */
+static volatile TickType_t s_last_poll; /* 0: never */
 
 void uart_link_publish(const doses_snapshot_t *snap)
 {
@@ -158,11 +160,17 @@ static void task(void *arg)
             ESP_LOGW(TAG, "unknown frame 0x%02x", type);
             continue;
         }
+        s_last_poll = xTaskGetTickCount();
         if (++polls == 1) {
             ESP_LOGI(TAG, "panel connected");
         }
         reply(panel_crc);
     }
+}
+
+bool uart_link_panel_connected(void)
+{
+    return s_last_poll && xTaskGetTickCount() - s_last_poll < pdMS_TO_TICKS(PANEL_UP_MS);
 }
 
 void uart_link_start(void)
@@ -198,6 +206,11 @@ void uart_link_start(void)
 #else
 
 void uart_link_start(void) {}
+
+bool uart_link_panel_connected(void)
+{
+    return false;
+}
 
 void uart_link_publish(const doses_snapshot_t *snap)
 {

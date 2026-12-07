@@ -85,7 +85,7 @@ firmware/
 ├── main/                 app_main.cpp (Matter node), matter_dev.cpp (bridge: dose accessories), ui.c
 │   │                     (display startup), ui_home.c (RECT home), ui_round.c (ROUND home, node),
 │   │                     ui_settings.c, ui_doses.c (schedule list + editor), ui_sleep.c,
-│   │                     node_sync.c (C5 <-> nodes over Thread), imu_shake.c (shake the node),
+│   │                     node_sync.c (C5 <-> nodes over Thread), imu_tilt.c (tilt the node),
 │   │                     dose_colors.c (palette, also built by dashboard/),
 │   │                     uart_link.c (dashboard node <-> CrowPanel, one wire),
 │   │                     mem_caps.h (PSRAM or internal), icons/ (generated A8 images)
@@ -180,8 +180,8 @@ ESP32-C6 QFN40 rev 0.2, single core 160MHz, 512KB SRAM, **no PSRAM**, 16MB flash
 - **GPIO23 is the charger status line on this board.** Waveshare's BSP (and even their non-touch
   demo) drives it as touch reset; ours leaves touch out.
 - No speaker/codec: the node alerts by screen only (a buzzer on GPIO1-3 is possible later).
-- Input: no touch; BOOT button and the QMI8658 IMU (shake to take, `main/imu_shake.c`; was a
-  double tap until 2026-11-20).
+- Input: no touch; BOOT button and the QMI8658 IMU (tilt to take, `main/imu_tilt.c`; a shake
+  until 2026-11-23, a double tap until 2026-11-20).
   **The QMI8658's built-in tap engine never reported a tap on this board** (configured per
   SensorLib's `configTap`, registers read back correctly, STATUS1/TAP_STATUS stayed 0): taps are
   detected in software from the FIFO (500 Hz, every sample). Lying still, sample-to-sample noise is
@@ -501,17 +501,20 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
     - Node screen dims to 25% after the sleep timeout instead of going off (`ASLEEP_PERCENT` in
       `ui_sleep.c`, NODE role); full brightness while a dose is due. Always-on is fine for the
       IPS LCD (no burn-in); dimming mainly saves the backlight LEDs.
-    - Shake to take (`main/imu_shake.c`, replaced the double tap at the wife's request; the tap
-      version is in git history before 2026-11-20): gravity is a ~0.5 s average of the samples, a
-      swing is the rest going over 600 mg (`SHAKE_MG`, re-armed under half, >= 60 ms apart);
-      **4 swings within 1.0 s** (`SHAKE_SWINGS`/`SHAKE_WINDOW_MS`) are a shake, then 2 s cooldown.
-      Tuned on the real node: shakes put 4-5 swings in 0.4-0.7 s; picking up, carrying, a bump on
-      the table make 1-3, spread over ~1 s (5 in 1.5 s missed a gentle shake). Each swing is
-      logged (`imu_shake: swing 2 of 4`). The node shows "Taking...", sends TAKE (uid) to the C5
-      (retried every 2 s, 5 times, until a new STATE arrives); the C5 takes it like a Home request
-      (`doses.c`), ~2 s round trip. No undo on the node (C5 or dashboard). Logging over USB
-      while moving the node gets cut off (the host re-enumerates, the node restarts): test
-      handling on a charger and watch for "Taking..." instead.
+    - Tilt to take (`main/imu_tilt.c`, 2026-11-23: the node sits on a shelf by the couch and the
+      wife found shaking hard to do consistently; the shake and double-tap versions are in git
+      history). Down = a ~60 ms average of the samples; **home** = where it rests, learned after
+      30 s still (3 s at boot) and kept fresh, so a new spot is picked up by itself. Gesture: leave
+      home, past **50 deg for 0.3 s** ("tilted"), back **within 15 deg of home and still 1 s**,
+      all within **10 s**. Falling (< 350 mg for 60 ms) or running out of time cancels it; then
+      nothing counts until it's back home and still. While tilted the "when" line says "Set down
+      to take" (or "Not due yet") and the screen wakes. **Armed only from 60 min before the middle
+      dose's time** (`TAKE_EARLY_MIN`, `ui_round.c`) while synced: moving it at other times does
+      nothing. Then "Taking...", TAKE (uid) to the C5 (retried every 2 s, 5 times, until a new
+      STATE arrives), ~2 s round trip. No undo on the node (C5 or dashboard). Each step is logged
+      (`imu_tilt: tilted 72 deg`, `set down 3 deg from home ...: take`, `back home, only got to
+      34 deg`) for tuning. Logging over USB while moving the node gets cut off (the host
+      re-enumerates, the node restarts): test handling on a charger and watch the screen.
     - TAKE carries flags in the CRC field (uid in bits 0-7): `TAKE_UNDO` 0x100 (dashboard undo),
       `TAKE_SNOOZE` 0x200 (uid 0; see 7h step 9). API: `node_sync_request(uid, NODE_REQ_TAKE /
       _UNDO / _SNOOZE)` on a node, `node_sync_next_request(&uid, &req)` on the C5. An older C5
