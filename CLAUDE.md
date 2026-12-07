@@ -131,7 +131,7 @@ firmware/
 ├── main/                 app_main.cpp (Matter node), matter_dev.cpp (bridge: dose accessories), ui.c
 │   │                     (display startup), ui_home.c (RECT home), ui_round.c (ROUND home, node),
 │   │                     ui_settings.c, ui_doses.c (schedule list + editor), ui_sleep.c,
-│   │                     node_sync.c (C5 <-> nodes over Thread), imu_shake.c (shake the node),
+│   │                     node_sync.c (C5 <-> nodes over Thread), imu_tilt.c (tilt the node),
 │   │                     dose_colors.c (palette, also built by dashboard/),
 │   │                     uart_link.c (dashboard node <-> CrowPanel, one wire),
 │   │                     mem_caps.h (PSRAM or internal), icons/ (generated A8 images)
@@ -227,8 +227,8 @@ ESP32-C6 QFN40 rev 0.2, single core 160MHz, 512KB SRAM, **no PSRAM**, 16MB flash
 - **GPIO23 is the charger status line on this board.** Waveshare's BSP (and even their non-touch
   demo) drives it as touch reset; ours leaves touch out.
 - No speaker/codec: the node alerts by screen only (a buzzer on GPIO1-3 is possible later).
-- Input: no touch; BOOT button and the QMI8658 IMU (shake to take, `main/imu_shake.c`; was a
-  double tap until 2026-11-20).
+- Input: no touch; BOOT button and the QMI8658 IMU (tilt to take, `main/imu_tilt.c`; a shake
+  until 2026-11-23, a double tap until 2026-11-20).
   **The QMI8658's built-in tap engine never reported a tap on this board** (configured per
   SensorLib's `configTap`, registers read back correctly, STATUS1/TAP_STATUS stayed 0): taps are
   detected in software from the FIFO (500 Hz, every sample). Lying still, sample-to-sample noise is
@@ -266,7 +266,7 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
   **NS4168** I2S class-D amp, **BCLK IO42, LRCLK IO18, DATA IO17** (all free), CTRL pulled to 3V3
   (always on, no enable pin), powered from **3V3** (the 5V option R50 is not fitted: ~0.5-1 W).
   Output via 10 uF series caps + 1 nF to GND (weak lows: tones of 1-4 kHz carry best) to **J5, JST
-  PH 2.0 2-pin**. Speaker bought: 3 W 8 ohm with a PH 2.0 plug (not yet fitted or coded).
+  PH 2.0 2-pin**. Speaker: 3 W 8 ohm with a PH 2.0 plug, on J5 (`dashboard/main/audio.c`, 7h step 11).
 - Pin test / link tester: `~/esp/crowpanel_pintest` (outside this repo; `HANDOFF.md` there). Phase 3
   polls the XIAO and logs replies; BOOT (GPIO0) sends TAKE for the next pending dose.
 
@@ -452,6 +452,14 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
         fixed height or it wraps instead of truncating.
       - Logo: `tools/cyber_logo.py` recolors `averak_labs_neon.png` -> `averak_labs_cyber.png`
         (yellow AVERAK, glowing magenta strokes); About shows it in a dark tile.
+      - Brand mark (2026-11-25): the cyber logo over a violet/navy capsule running corner to corner,
+        square, same as the Med Dot app icon. `apple/tools/make_icons.py` (Pillow + numpy venv;
+        run from `apple/` with `../firmware/main/images/src/averak_labs_cyber.png`) writes the app
+        icons and `firmware/main/images/src/averak_labs_pill.png`; `tools/png_image.py` turns that
+        into `img_averak_logo` (168 px: C5 and round splash), `img_averak_logo_small` (116 px: C5
+        About, 124 px rounded tile) and, for the dashboard, `img_averak_logo_large` (380 px splash)
+        and `img_averak_logo_corner` (62 px, day screen top left, 3 px from the edges and the list;
+        not on the night screen). New dashboard images must be listed in `dashboard/main/CMakeLists.txt`.
 
   - **7e** (v1.0.0; endpoints come up at boot; Home-side testing
     still to do) Matter accessories
@@ -463,7 +471,8 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
       StateChange event).
     - One On/Off Plug-in Unit per dose, NodeLabel "<name> <time>" ("Karen 0930", + " TUE" for
       weekly), on = taken today. Bridged Basic Information: Manufacturer/Product from the device's
-      own config, SerialNumber "K-0930-TUE" (initial, time, weekday), UniqueID "dose-<uid>". On/off from Home takes/undoes it (same as a tap); doses not due today stay off
+      own config, SerialNumber "K-0930-TUE-C03" (initial, time, weekday, palette index; the Med Dot
+      app reads time/weekday/color from it), UniqueID "dose-<uid>". On/off from Home takes/undoes it (same as a tap); doses not due today stay off
       and writes to them are set back.
     - Stable identity: each dose has a `uid` (1-255, the former padding byte of `dose_def_t`, so
       the `sched2` layout is unchanged; assigned on load for older saves, counter in NVS
@@ -539,20 +548,24 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
     - Node screen dims to 25% after the sleep timeout instead of going off (`ASLEEP_PERCENT` in
       `ui_sleep.c`, NODE role); full brightness while a dose is due. Always-on is fine for the
       IPS LCD (no burn-in); dimming mainly saves the backlight LEDs.
-    - Shake to take (`main/imu_shake.c`, replaced the double tap at the wife's request; the tap
-      version is in git history before 2026-11-20): gravity is a ~0.5 s average of the samples, a
-      swing is the rest going over 600 mg (`SHAKE_MG`, re-armed under half, >= 60 ms apart);
-      **4 swings within 1.0 s** (`SHAKE_SWINGS`/`SHAKE_WINDOW_MS`) are a shake, then 2 s cooldown.
-      Tuned on the real node: shakes put 4-5 swings in 0.4-0.7 s; picking up, carrying, a bump on
-      the table make 1-3, spread over ~1 s (5 in 1.5 s missed a gentle shake). Each swing is
-      logged (`imu_shake: swing 2 of 4`). The node shows "Taking...", sends TAKE (uid) to the C5
-      (retried every 2 s, 5 times, until a new STATE arrives); the C5 takes it like a Home request
-      (`doses.c`), ~2 s round trip. No undo on the node (C5 or dashboard). Logging over USB
-      while moving the node gets cut off (the host re-enumerates, the node restarts): test
-      handling on a charger and watch for "Taking..." instead.
-    - TAKE carries an undo flag (`TAKE_UNDO` 0x100 in the CRC field, uid in bits 0-7;
-      `node_sync_request_take(uid, take)` / `node_sync_next_take(&uid, &take)`): used by the
-      dashboard. An older C5 would read an undo as a take: flash the C5 first.
+    - Tilt to take (`main/imu_tilt.c`, 2026-11-23: the node sits on a shelf by the couch and the
+      wife found shaking hard to do consistently; the shake and double-tap versions are in git
+      history). Down = a ~60 ms average of the samples; **home** = where it rests, learned after
+      30 s still (3 s at boot) and kept fresh, so a new spot is picked up by itself. Gesture: leave
+      home, past **50 deg for 0.3 s** ("tilted"), back **within 15 deg of home and still 1 s**,
+      all within **10 s**. Falling (< 350 mg for 60 ms) or running out of time cancels it; then
+      nothing counts until it's back home and still. While tilted the "when" line says "Set down
+      to take" (or "Not due yet") and the screen wakes. **Armed only from 60 min before the middle
+      dose's time** (`TAKE_EARLY_MIN`, `ui_round.c`) while synced: moving it at other times does
+      nothing. Then "Taking...", TAKE (uid) to the C5 (retried every 2 s, 5 times, until a new
+      STATE arrives), ~2 s round trip. No undo on the node (C5 or dashboard). Each step is logged
+      (`imu_tilt: tilted 72 deg`, `set down 3 deg from home ...: take`, `back home, only got to
+      34 deg`) for tuning. Logging over USB while moving the node gets cut off (the host
+      re-enumerates, the node restarts): test handling on a charger and watch the screen.
+    - TAKE carries flags in the CRC field (uid in bits 0-7): `TAKE_UNDO` 0x100 (dashboard undo),
+      `TAKE_SNOOZE` 0x200 (uid 0; see 7h step 9). API: `node_sync_request(uid, NODE_REQ_TAKE /
+      _UNDO / _SNOOZE)` on a node, `node_sync_next_request(&uid, &req)` on the C5. An older C5
+      would read an undo as a take: flash the C5 first.
     - Battery: the board has a LiPo charger (GPIO23 status, GPIO0 divider), but as a Thread router
       with the radio always on it would last well under a day. Weeks would need a sleepy end
       device (Matter ICD), the screen mostly off (wake on tap / dose due) and polling sync.
@@ -566,7 +579,8 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
       pull-up and UART TX+RX routed onto the one pad (each side hears and drops its own bytes).
       The panel polls every 200 ms, the node only answers. Frame: 0xA5, type, length u16 LE,
       payload, CRC32 LE (`esp_rom_crc32_le` over type+length+payload). POLL (u32 CRC the panel
-      holds), TAKE (CRC + u8 uid, sent on via `node_sync_request_take`), REPLY (time UTC (0 =
+      holds), TAKE (CRC + u8 uid, sent on via `node_sync_request`), UNTAKE (0x03), SNOOZE (0x04,
+      CRC only), REPLY (time UTC (0 =
       not set), flags bit0 = C5 connected, CRC; plus the `doses_snapshot_t` when the panel's CRC
       differs). Tested: 326/326 polls OK; BOOT on the panel took Karen 1330 on the C5, new state
       back on the panel in ~2.2 s.
@@ -648,13 +662,247 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
       then "MON 23 NOV"), events as chips (filled = timed with HHMM, outlined = all day or a
       timed event continuing from an earlier day), as many as fit (~10 rows); today's timed
       events drop off when over. To inspect the feed, print counts/shapes only (it's private).
+    - Step 9 (done, tested) overdue snooze, all units (`doses_snooze` in `main/doses.c`; the C5
+      decides). An overdue dose can be snoozed `DOSE_SNOOZE_MIN` (15) min, at most
+      `DOSE_SNOOZE_MAX` (4) times per overdue spell (until nothing is overdue; midnight resets).
+      While snoozed: no chime; one snooze at a time; a dose newly overdue ends it. When it ends:
+      the chime plays (5 min repeat resumes) and `matter_dev_renotify()` closes the "Dose overdue"
+      sensor for 3 s and reopens it, so Home notifies again. `DOSE_TEST`: 2 min snooze.
+      - Snapshot: the former `reserved[2]` is `snooze` (`DOSE_SNOOZE_CODE`: bits 0-10 end minute
+        of the day + 1, 0 = not snoozed; bits 12-14 snoozes left). An older C5 sends 0: no
+        snooze offered.
+      - C5 home: an inverted strip under the overdue card (where Undo goes; Undo wins): "N snoozes
+        left" + blue "Snooze 15 min" button, or "Quiet until HHMM" while snoozed.
+      - Dashboard: the same strip under the next-dose card ("Quiet until HHMM · N left"); tap ->
+        SNOOZE over the link -> XIAO -> TAKE_SNOOZE to the C5; "Snoozing..." until the new state
+        or 10 s.
+      - Round node: can't snooze (no touch); while snoozed, "Late N min" alternates with "Quiet
+        until HHMM" every 3 s.
     - The panel logs each dose's time and palette index when a new dose state arrives
       (`link:   1900 color 0`), for matching colors.
-    - Next: speaker (audio.c like the C5's: timer chime, overdue chime on the dashboard and
-      whether the C5 should keep chiming too, volume). Schedule ownership stays on
+    - Step 10 (done, tested) night mode (the panel lives on the bedroom headboard; `ui.c`). Night
+      window 2130-0630 (`NIGHT_START`/`NIGHT_END`; `NIGHT_TEST` 1 forces night for testing):
+      - Night screen (`s_night`, separate from the day screen, red on black, outlined tiles):
+        three full-height columns: next dose (10px stripe in its dose color, 48px time, 30px name,
+        "Late N min", tap = take, Snooze button), calendar (same feed, badges as outlined
+        letters), weather (48px temperature). Weather/calendar code fills both screens
+        (`wx_view_t`, `cal_view_t` + `cal_pal_t`).
+      - Backlight (MT9201 PWM): 12% picked in a dark room from a 0.1-20% sweep. Screen off
+        unless tapped (a full-screen shield on the top layer swallows the waking touch; 12%;
+        off `NIGHT_WAKE_MS` 30 s after the last touch) or a dose is overdue and not snoozed: on,
+        12/20/30/45% by snoozes used (`NIGHT_STAGE_PCT`), all 4 used: flashing 45/100% (1 s).
+        During a snooze the screen may go off.
+      - Moon/sun button bottom center (status line moved bottom left): moon by day = night until
+        the next 0630; sun by night = the day screen at 40% until 2 min untouched, morning, or a
+        dose turns overdue. Icons: `main/icons/mode/` (28px, own `icons.h`; the weather icons are
+        48px and the tool renders one size per run).
+    - Step 11 (done, tested) speaker + memory fix (`audio.c`, `lv_mem_psram.c`):
+      - I2S0 std Philips, 16 kHz, 16-bit stereo (same sample both slots), BCLK 42 / WS 18 / DOUT 17.
+        The channel stays enabled with `auto_clear` (zeros between sounds; the amp has no enable
+        and never pops). Sounds rendered into PSRAM at start (`AUDIO_ALERT` = the C5's C6-E6-G6);
+        `audio_play(sound, volume)`, volume 1-100 on a 40 dB scale (15% is soft, 100% loud by the
+        bed; user checked 15/30/45/60/75/100). Task stack and copy buffer in PSRAM; only the 4 KB
+        DMA buffers are internal.
+      - **Internal RAM on the panel:** with `LV_USE_CLIB_MALLOC` every LVGL object stayed internal
+        (`SPIRAM_MALLOC_ALWAYSINTERNAL` 16384); the night screen doubled them: 7 KB free, min 0,
+        Wi-Fi `m f null`, TLS `esp-aes: Failed to allocate memory` (weather failed), and with the
+        audio task the PHY aborted (`phy_track_pll_init` ESP_ERR_NO_MEM, reboot; the I2S DMA kept
+        looping during the abort: pops/hiss). Fix: `CONFIG_LV_USE_CUSTOM_MALLOC` with
+        `lv_mem_psram.c` (PSRAM first; `-u lv_malloc_core` in main/CMakeLists.txt or the linker
+        drops it). Now 53 KB free, min 38 KB. **Don't set `SPIRAM_MALLOC_ALWAYSINTERNAL=0` here**:
+        the LVGL adapter's RGB panel context must be internal ("user context not in internal
+        RAM", vsync callbacks not registered, display frozen on the splash).
+      - `main.c` logs `heap: internal free ..., min ..., largest ...; psram free ...` every 10 s.
+    - Bedtime plan (agreed 2026-11-22), still to do, in order:
+      1. C5: no chime for overdue BED doses (2000 and later) or anything overdue in the night
+         window, **only while the dashboard panel is connected** (the XIAO reports panel status
+         to the C5, e.g. in HELLO); otherwise chime as before. Home notifications either way.
+         The C5 also sends when the final stage (all snoozes used) began, so a restarted panel
+         resumes at the right volume.
+      2. Panel speaker (NS4168, pins above; `audio.c` like the C5's): overdue tone starting
+         quiet (15%) and stepping up after each snooze ends (30/45/60/75%); after the 4th snooze
+         ends, a tone every 2 min, +5% every 10 min up to 100%, until taken or midnight. Timer
+         chime too.
+      3. Day brightness: 80% when touched, 20% after 10 min untouched, full while a dose is due.
+    - Schedule ownership stays on
       the C5 (moving it would move the Home dose tiles to the XIAO and put the critical job on
       the most complex device); editing from the dashboard (requests the C5 validates) only if
       wanted later.
+
+  - **7i** (started 2026-11-25) **Did I?** (was Med Dot; App Store name "Did I? Medication Reminder",
+    reserved in App Store Connect 2026-11-25; the name is for executive dysfunction's "did I take it?").
+    Only user-visible text says "Did I?": the project, targets, folders, bundle ids
+    (`com.averaklabs.meddot`), keychain service and `_meddot._udp` keep "MedDot" (bundle id is permanent
+    once published; changing it would mean re-pairing every device). A SwiftUI app in `apple/` (`MedDot.xcodeproj`,
+    Xcode 27.2, all OS 26.0+). Target `MedDot`: one multiplatform app for iPhone, iPad and
+    Apple TV (`com.averaklabs.meddot`); target `MedDot Watch` (`com.averaklabs.meddot.watchkitapp`)
+    is embedded in the iOS app only (platform filter). Folder-synced groups: `MedDot/`, `MedDotWatch/`
+    (entry points, assets), `Shared/` (in both targets: `HomeStore.swift`, `DosesView.swift`).
+    Reads dose status from Apple Home with HomeKit (entitlement + usage text on both targets):
+    accessories with manufacturer "Averak Labs", On/Off = dose taken, the contact sensor open =
+    overdue (7e); no firmware changes. The simulators have no real home ("No home found"): real
+    data needs a device and a development team. Build checks (`apple/build/` is gitignored):
+    `xcodebuild -project MedDot.xcodeproj -scheme MedDot -destination 'generic/platform=iOS Simulator' -derivedDataPath build build`
+    (also `tvOS Simulator`; scheme `"MedDot Watch"` with `watchOS Simulator`). Keep its commits
+    separate from firmware work.
+    - 2026-11-25: runs on the iPhone (EDITH, iPhone Air, iOS 27.2) and the Living Room Apple TV
+      (paired with Xcode over the network) and the Apple Watch, and lists every dose from Home
+      with taken checks. Device run notes: the first debugger launch sits on a black screen for a
+      while (lldb loading HomeKit's libraries), later ones are quick; Xcode showed the phone as
+      "mismatched" / "no DDI" until `xcrun devicectl device info ddiServices --device <UDID>`
+      mounted the disk image; run the `MedDot` scheme on the phone (the watch app is embedded),
+      `MedDot Watch` only targets a watch. Watch Developer Mode only appears in its Settings after
+      Xcode has seen the watch (via the iPhone, Devices and Simulators). The watch simulator never
+      grants HomeKit access.
+    - iPhone/iPad layout (`MedDot/PhoneDosesView.swift`, iOS only; TV and Watch still use the plain
+      `Shared/DosesView.swift`): banner date · time, next dose as a big card in its color (tap =
+      take via the On/Off write, 10 s Undo strip; disabled until 60 min before), "All done today"
+      card, today's rows in dose colors (hold: undo a taken one / take the due one). `Shared/Today.swift`
+      computes states like the C5; Home has no "overdue after", so while the sensor is open every
+      untaken past dose counts as late. Colors: `Shared/DoseColors.swift` (copy of
+      `dose_colors.c`, keep in step) from the serial's `-C<index>`; slate if missing. The serial is
+      read via its HAP type id (`HMCharacteristicTypeSerialNumber` is deprecated but still works).
+      Checked 2026-11-25: colors match the C5.
+    - Apple TV (`MedDot/TVDashboardView.swift`, 2026-11-25): the bedroom panel's layout and colors
+      (banner date · time with the badge and Settings; three columns: today's doses over the
+      next-dose card | calendar | weather over timer). Focus starts on the card; focus = lift + glow
+      in the item's own color (`FocusRing`). Select the card to take, a taken row to undo.
+      - Weather (`MedDot/Weather.swift`): Open-Meteo like the panel, °F, 15 min, + the next 5 hours;
+        location = the TV's own (asked once, rounded to ~1 km) or Settings > Weather location (city /
+        ZIP via MapKit search, this device only); the title shows the city.
+      - Calendar (`MedDot/CalendarFeed.swift`): the panel's iCalendar rules in Swift (RRULE
+        DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, UNTIL, COUNT, BYDAY incl. "2SU"/"-1FR", BYMONTHDAY,
+        BYMONTH, EXDATE, TZID), 14 days. Checked against python-dateutil on a synthetic feed (every
+        rule, both DST changes, a year end) and on the real Cozi feed (counts/times only): identical.
+        Feed URL in the TV's keychain (Settings > Calendar feed; paste via the iPhone's TV keyboard).
+        The simulator can't paste: `SIMCTL_CHILD_DIDI_CALENDAR_URL=<url> xcrun simctl launch ...`
+        (simulator builds only). "Name:" prefix -> initial badge, "All" purple, others a fixed color
+        per name (sum of the name's characters into a 6-color list: Evan red, Karen royal blue).
+      - Timer (`MedDot/TVTimer.swift`): 5-60 min, Start/Pause/Resume/Reset; "Timer done" full screen
+        + the C5 chime every 10 s for 2 min; screen saver off while running.
+      - Keep on screen (`MedDot/TVAmbient.swift`, Settings > This device, off by default): screen saver
+        off while open; burn-in protection: ambient after 5 min without a remote press (1 min at
+        night) = black with one drifting block (time, next dose with its color stripe, timer); any
+        press (incl. Menu) wakes, a due/overdue dose wakes it by itself; night 2130-0630 = the block
+        in dim red; the full dashboard shifts up to 6 pt every 3 min. Activity = focus updates
+        (`UIFocusSystem.didUpdateNotification`) + selections. Simulator: `SIMCTL_CHILD_DIDI_AMBIENT_AFTER=15`.
+        Real Apple TV: paired and tested 2026-11-25.
+      - Overdue alert (in the app only: tvOS apps can't post banners or sounds): when the next dose
+        turns overdue, a full screen over the dashboard and the ambient screen (pulsing red border,
+        the dose in its color, "Late N min"), Taken (focused; via Home) / Later (15 min, this TV
+        only, not the C5's shared snooze); the C5 chime now and every 5 min, silent 2130-0630
+        (`Chime` in `TVTimer.swift`, shared with the timer). Simulator: `SIMCTL_CHILD_DIDI_SAMPLE_LATE=1`
+        adds a sample dose 20 min late.
+      - **Never put the NavigationStack inside a TimelineView** (2026-11-26): on the real TV it
+        re-laid itself out nonstop (main thread 100%, ~4.7 s hangs back to back, the remote nearly
+        frozen; the simulator showed ~90% CPU too). The 5 s clock is a `@State now` set by a task.
+        `.ignoresSafeArea()` on the whole dashboard (outside the NavigationStack too), or it starts
+        inside tvOS's safe area and jumps later. Columns and the banner are `.focusSection()`s
+        (the calendar/weather can't take focus; swipes from the doses/timer found nothing).
+        Profiling the TV: `xctrace record --template 'Time Profiler' --device <udid> --launch --
+        com.averaklabs.meddot` (attaching to the running app failed), dSYM via `dsymutil` on
+        `MedDot.debug.dylib`, `xctrace symbolicate`, then export the time-profile table.
+      - No Appearance setting on the TV (the dashboard is always dark).
+      - Banner (2026-11-26): badge + "Did I?" (aqua #67E8F9) on the left; date and time
+        ("THU 26 NOV · 09:26 hrs") in the logo's font, Nunito Black, bundled as
+        `MedDot/Fonts/Nunito-Black.ttf` (a static wght-1000 instance of the variable font, names
+        set to "Nunito Black" / `Nunito-Black`; `UIAppFonts` in `MedDot-Info.plist`; OFL next to it,
+        no reserved font name). `Dash.brand(size)`.
+      - The calendar and weather tiles are buttons (glow, 2% lift: `FocusRing(lift: FocusRing.tile)`).
+        Weather -> `WeatherForecast` (2026-11-26): now + the next 12 hours on top, then today and
+        the next 6 days as columns (day, sky, condition, high, low, rain); "Weather location" top
+        right. Open-Meteo `forecast_days=7` with daily `weather_code`; `Day.date` is noon at the
+        place so a chosen place in another time zone keeps its dates. Calendar -> `CalendarAgenda`, a week grid (2026-11-26; a
+        centered scrolling list was rejected): 7 day columns (today + 6), the next 7 by swiping right
+        from the last day (left from the first goes back; `onMoveCommand` at the edges), each day a
+        focusable column with a band and fixed-height chips (time + initial, title 2 lines;
+        outlined = all day / continuing), "+N more" when they don't fit; "Calendar feed" top right.
+      - Simulator builds show sample doses and events (`HomeStore.showSample`,
+        `CalendarFeed.showSample`): no Home in the simulator; never on devices.
+    - Brand: app icon = the brand mark (7c.5; regenerate with `apple/tools/make_icons.py`, PNGs are
+      force-added because of `*.png` in .gitignore). iPhone home: the icon as a 90 pt badge left of a
+      page-drawn "Med Dot" title and the date (opens About; iOS 26 nav-bar buttons can't be that
+      big); gear alone in the bar. About (`Shared/AboutView.swift`): the app icon at 220 pt, app info,
+      the Pill Reminder's name/model/firmware from Home.
+    - **Did I? app icon (decided and built 2026-11-26, `make_icons.py`'s `didi()`).** Replaces the logo-on-pill brand
+      mark as the app icon: same two-tone capsule (`pill_layer`, corner to corner, ends inset 9%,
+      ratio 2.55, seam/rim/highlight unchanged) with a question mark in place of the Averak logo
+      ("did I take it?"). Picked on the claude.ai design canvas "Did I? icon color schemes"
+      (Nunito colors card). Reference render: `apple/design/didi_icon_reference.png` (1024, the
+      target look; match it).
+      - Colors: pill left (lower-left half) violet **#6226BA** (98,38,186), right royal **#2563EB**
+        (37,99,235), background **#08142C** (8,20,44) edge to edge.
+      - "?": **Nunito Black** (variable `Nunito[wght].ttf`, wght 1000; OFL, from google/fonts
+        `ofl/nunito`; a tool input only, not shipped in the app: `make_icons.py`'s second argument). Glyph scaled so its ink bbox is
+        600 px tall on the 1024 canvas, centered by bbox, upright (not rotated with the pill).
+      - "?" fill aqua **#67E8F9** (103,232,249) = the cyber logo's cyan.
+      - Outline: the glyph mask dilated with `MaxFilter(25)`, offset +8,+8 px (drop-shadow style,
+        down-right), navy **#0C1A3C** (12,26,60), drawn under the fill.
+      - Glow: the dilated mask, `GaussianBlur(30)`, alpha x 0.30, in the fill color, under the
+        outline. Draw order: background, pill, glow, outline, fill. Scale all px values with size.
+      - Watch: same art (round mask; the ? sits well inside). tvOS front layer: pill + ? with
+        transparency over the #08142C back layer; on the wide 5:3 canvas the pill runs 20%-80% across
+        and 75%-25% down (corner to corner it was too fat and got cut off). AverakBadge (home badge) = the new icon.
+      - The apps' About page shows this icon too (`AppLogo` image set, 660 px, 220 pt; 2026-11-26,
+        replacing the Averak mark there).
+      - Unchanged: the Averak cyber logo + its violet/navy-teal pill (`averak_labs_pill.png`,
+        devices' splash/About) and the plain logo on the top shelf: company mark, not the app icon. So `make_icons.py` needs a second pill color pair for the company mark.
+      - Known trade-off: violet and royal are close in lightness, so in iOS tinted (grayscale)
+        mode the halves nearly merge; the aqua ? carries it. Lighter royal #3B82F6 is the fallback
+        if that matters.
+    - **Apple TV splash** (`MedDot/TVSplashView.swift`, 2026-11-26, written in the desktop app;
+      checked on the real TV): `TVSplashHost { TVDashboardView() }` in `MedDotApp` lays the splash over the
+      dashboard at launch (the dashboard and Home load underneath) and fades it out (0.4 s).
+      Approved from a claude.ai preview ("Did I? Apple TV splash", Rack focus). ~4.5 s, any remote
+      press (Select, Play/Pause, a swipe, Menu) skips it. Times in s; layout in a 1920x1080 design
+      space scaled to the view; easing = CSS cubic-bezier over the whole move (`CubicBezier`).
+      - Background: elliptical gradient at (0.5, 0.55): #0E2148 -> #08142C (55%) -> #060E20.
+      - Rain (0-~2.3 s, `SplashPill`, drawn in a Canvas): 26 pills, new random set each launch,
+        shapes capsule (two-tone, 3 of 8), scored round tablet, scored oval, translucent softgel,
+        small round (2 of 8); colors from the brighter half of `dose_colors.c`. Start i/26 x 0.9 s
+        + 0-0.25 s, fall 1.0-1.5 s, y -260 -> 1300 (top-left of the shape), x drifts +-140,
+        rotation +-540 deg, scale 0.7-1.25; under 0.9 = far: blur 1.5, 75% brightness, 20% slower,
+        else a drop shadow. Easing (.45, 0, .9, .55): gravity.
+      - Logo (`SplashLogo`, the icon without background, 520 pt box incl. glow margin, center x 50%,
+        y 44%): rack focus 1.35-3.95 s, easing (.25, .8, .25, 1), keyframes at 0 / .3 / .85 / 1:
+        opacity 0 / .7 / 1 / 1, scale 3.4 / 2.2 / .97 / 1, blur 40 / 24 / 0 / 0 (design px).
+      - Wordmark (`SplashWord`, 409x178 pt, center y 787): 2.75-3.05 s, rises 24 px and sharpens
+        from blur 8, easing (.2, .7, .2, 1). It starts while the logo is still pulling back: later
+        felt slow (tried 4.0 and 3.35 s).
+      - Reduce Motion: no rain, logo fades in 0.3 s, wordmark 0.3-0.6 s, done at 1.2 s.
+      - Art: `apple/tools/make_splash_assets.py <Nunito[wght].ttf>` (uses make_icons.py's
+        `pill_layer`/`question`) writes the SplashLogo and SplashWord image sets; PNGs force-added.
+      - Focus after the splash: the next-dose card when it can take focus; more than 60 min before
+        the dose the card is disabled ("Not due yet") and focus goes to the badge (fine, user OK).
+        A fresh install's location/Home prompts show over the splash. Not done: a #08142C tvOS
+        launch screen background (launch -> splash may flash).
+    - Settings (`Shared/SettingsView.swift`, iPhone gear / TV list bottom; not on the Watch):
+      "This device" = Appearance (AppStorage, local only); "Pill Reminder" = shared state through
+      the app link (7j, `Shared/AppLink.swift`: NWBrowser `_meddot._udp`, CryptoKit pairing, key +
+      counter in the keychain, counter = max(last + 1, seconds since 2024 x 16)): pair/unpair,
+      Overdue after, Doses list (`DosePill` rows like the home page) + editor (name, hour/minute,
+      repeat, the C5's 18 picker colors). `MedDot-Info.plist` adds NSBonjourServices (merged with
+      the generated plist). Tested on the iPhone 2026-11-25: pair, add/delete a dose. TV not yet.
+
+  - **7j** (started 2026-11-25) **app link**: the Med Dot app changes the C5's shared state over IP
+    (`main/app_link.c`, wire format `main/app_link_proto.h`, MAIN role with a display only).
+    UDP 49232 on the Thread netif; SRP service `Pill Reminder XXXXXX._meddot._udp` (TXT id=MAC) via
+    the border routers, so Wi-Fi devices find it with DNS-SD and reach the OMR address.
+    - Shared vs local (user's rule): the app may change only the dose schedule and "Overdue after".
+      Dark mode, brightness, volume and screen off stay local to each device (the C5 refuses other
+      mask bits; the apps keep their own).
+    - Pairing: P-256 ECDH + HKDF -> key + 6-digit code; the C5 shows "Pair the Med Dot app on
+      <name>?" with the code and Pair/Cancel (60 s). Up to 6 apps in NVS `app_link/clients`
+      (oldest replaced). Requests: client id, counter (must grow; saved on writes), op, body,
+      HMAC-SHA256/16. Ops: GET/SET settings, GET_DOSES, SET_DOSE (uid 0 = add; the C5 editor's
+      rules and messages via `doses_set`, refused while the C5 editor is open), DELETE_DOSE, FORGET.
+    - Matter's SRP callback memsets removed services as its own (bigger) records: ours sits in a
+      1.5 KB buffer; re-added every 30 s if Matter's SRP handling removed it.
+    - Test client: `tools/app_link_client.py` (throwaway venv with `cryptography`; `--state` file
+      holds the key): pair / get / set overdue=N / doses / dose name= time= days= color= [uid=] /
+      delete uid=N / forget. Tested 2026-11-25: pairing, read, overdue set, replay dropped,
+      bad values refused, add/edit/delete a dose, clash message, remote change redraws Settings.
+      Internal RAM idle 63.2 KB (-1.8 KB).
 
 - Licensing: Waveshare code is Apache-2.0. Keep headers on copied files and list them in a
   `THIRD_PARTY_LICENSES` file. `esp_xiaozhi` has its own license; don't copy it.

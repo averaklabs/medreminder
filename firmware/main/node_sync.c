@@ -10,10 +10,14 @@
  *           state goes to a node at most every STATE_MIN_S (so a node that can't keep it can't make
  *           it spin); a newer one goes at once.
  *   STATE   main -> node: the doses_snapshot_t, CRC in the header.
- *   TAKE    node -> main: take the dose with this uid (in the header's CRC field, bits 0-7; a shake
- *           of a round node, the dashboard), or undo it with TAKE_UNDO set. Repeated every TAKE_RETRY_S, at most
+ *   TAKE    node -> main: take the dose with this uid (in the header's CRC field, bits 0-7; a tilt
+ *           of a round node, the dashboard), undo it with TAKE_UNDO set, or snooze the overdue chime
+ *           with TAKE_SNOOZE (uid 0: an older main unit finds no such dose and ignores it). Repeated every TAKE_RETRY_S, at most
  *           TAKE_TRIES times, until a STATE arrives (the take changes the main unit's state). Taking and
  *           undoing are idempotent, so a repeat does no harm.
+ *
+ * Every message carries flags in the header: HDR_PANEL = a dashboard panel is polling this node over
+ * the UART link (the main unit then leaves bedroom doses' chime to it; older units send 0).
  *
  * "Synced" on the main unit: heard within SYNCED_S and holding the current CRC. A node is forgotten
  * after FORGET_S of silence. The UI task hands states over with node_sync_publish /
@@ -34,6 +38,7 @@
 #include <lwip/sockets.h>
 
 #include "mem_caps.h"
+#include "uart_link.h"
 
 static const char *TAG = "node_sync";
 
@@ -51,7 +56,10 @@ static const char *TAG = "node_sync";
 #define TAKE_RETRY_S 2
 #define TAKE_TRIES 5
 #define TAKE_QUEUE 4
-#define TAKE_UNDO 0x100 /* in a TAKE's CRC field: undo instead of take */
+#define TAKE_UNDO 0x100   /* in a TAKE's CRC field: undo instead of take */
+#define TAKE_SNOOZE 0x200 /* ...snooze the overdue chime */
+#define HDR_PANEL 0x01    /* header flags: a dashboard panel is polling this node */
+#define PANEL_HEARD_S (2 * BEACON_S + 10) /* main: a node's panel flag counts this long */
 
 enum { MSG_BEACON = 1, MSG_HELLO = 2, MSG_STATE = 3, MSG_TAKE = 4 };
 
@@ -60,7 +68,8 @@ typedef struct __attribute__((packed)) {
     uint8_t proto;
     uint8_t type;
     uint8_t id[6]; /* sender's base MAC */
-    uint8_t reserved[2];
+    uint8_t flags; /* HDR_PANEL (was reserved: 0 from older units) */
+    uint8_t reserved;
     uint32_t crc;
 } hdr_t;
 
@@ -70,6 +79,7 @@ typedef struct {
     TickType_t heard, state_sent;
     uint32_t sent_crc; /* CRC of the last STATE sent to it */
     bool used;
+    bool panel; /* its last HELLO said a dashboard panel polls it */
 } node_t;
 
 static SemaphoreHandle_t s_lock;
@@ -88,14 +98,13 @@ static struct sockaddr_in6 s_main;
 static bool s_main_known;
 static TickType_t s_main_heard;
 #if CONFIG_MEDREMINDER_ROLE_NODE
-static uint8_t s_take_uid;      /* take request being sent; 0 = none */
-static bool s_take_undo;        /* ...an undo */
+static uint16_t s_take;         /* request being sent: uid | TAKE_UNDO / TAKE_SNOOZE; 0 = none */
 static int s_take_tries;
 static TickType_t s_take_sent;
 #else
 /* Main: nodes, and take requests from them (here -> UI task) */
 static node_t s_nodes[MAX_NODES];
-static uint16_t s_takes[TAKE_QUEUE]; /* uid | TAKE_UNDO */
+static uint16_t s_takes[TAKE_QUEUE]; /* uid | TAKE_UNDO / TAKE_SNOOZE */
 static int s_take_count;
 #endif
 /* Socket buffer: header + a full snapshot */
@@ -140,6 +149,22 @@ bool node_sync_take_state(doses_snapshot_t *snap)
     return got;
 }
 
+bool node_sync_panel_up(void)
+{
+    bool up = false;
+#if !CONFIG_MEDREMINDER_ROLE_NODE
+    if (!s_lock) {
+        return false;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = 0; i < MAX_NODES; i++) {
+        up |= s_nodes[i].used && s_nodes[i].panel && !older_than(s_nodes[i].heard, PANEL_HEARD_S);
+    }
+    xSemaphoreGive(s_lock);
+#endif
+    return up;
+}
+
 void node_sync_status(int *synced, int *known)
 {
     *synced = *known = 0;
@@ -158,28 +183,27 @@ void node_sync_status(int *synced, int *known)
 #endif
 }
 
-void node_sync_request_take(uint8_t uid, bool take)
+void node_sync_request(uint8_t uid, node_req_t req)
 {
 #if CONFIG_MEDREMINDER_ROLE_NODE
     if (!s_lock) {
         return;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_take_uid = uid;
-    s_take_undo = !take;
+    s_take = req == NODE_REQ_SNOOZE ? TAKE_SNOOZE : uid | (req == NODE_REQ_UNDO ? TAKE_UNDO : 0);
     s_take_tries = 0;
     xSemaphoreGive(s_lock);
 #else
     (void)uid;
-    (void)take;
+    (void)req;
 #endif
 }
 
-bool node_sync_next_take(uint8_t *uid, bool *take)
+bool node_sync_next_request(uint8_t *uid, node_req_t *req)
 {
 #if CONFIG_MEDREMINDER_ROLE_NODE
     (void)uid;
-    (void)take;
+    (void)req;
     return false;
 #else
     if (!s_lock) {
@@ -189,7 +213,7 @@ bool node_sync_next_take(uint8_t *uid, bool *take)
     bool got = s_take_count > 0;
     if (got) {
         *uid = (uint8_t)s_takes[0];
-        *take = !(s_takes[0] & TAKE_UNDO);
+        *req = s_takes[0] & TAKE_SNOOZE ? NODE_REQ_SNOOZE : s_takes[0] & TAKE_UNDO ? NODE_REQ_UNDO : NODE_REQ_TAKE;
         memmove(s_takes, s_takes + 1, --s_take_count * sizeof(s_takes[0]));
     }
     xSemaphoreGive(s_lock);
@@ -265,6 +289,7 @@ static void send_to(const struct sockaddr_in6 *to, uint8_t type, uint32_t crc, c
     h->proto = PROTO;
     h->type = type;
     memcpy(h->id, s_id, sizeof(h->id));
+    h->flags = uart_link_panel_connected() ? HDR_PANEL : 0;
     h->crc = crc;
     size_t len = sizeof(*h);
     if (snap) {
@@ -307,9 +332,13 @@ static void main_rx(const hdr_t *h, const struct sockaddr_in6 *from)
 {
     static doses_snapshot_t snap; /* sent outside the lock */
     if (h->type == MSG_TAKE) {
-        uint16_t req = h->crc & (0xff | TAKE_UNDO);
-        ESP_LOGI(TAG, "node %02x%02x%02x %s dose %u", h->id[3], h->id[4], h->id[5],
-                 req & TAKE_UNDO ? "undoes" : "takes", req & 0xff);
+        uint16_t req = h->crc & (0xff | TAKE_UNDO | TAKE_SNOOZE);
+        if (req & TAKE_SNOOZE) {
+            ESP_LOGI(TAG, "node %02x%02x%02x snoozes", h->id[3], h->id[4], h->id[5]);
+        } else {
+            ESP_LOGI(TAG, "node %02x%02x%02x %s dose %u", h->id[3], h->id[4], h->id[5],
+                     req & TAKE_UNDO ? "undoes" : "takes", req & 0xff);
+        }
         xSemaphoreTake(s_lock, portMAX_DELAY);
         if (s_take_count < TAKE_QUEUE) {
             s_takes[s_take_count++] = req;
@@ -324,6 +353,12 @@ static void main_rx(const hdr_t *h, const struct sockaddr_in6 *from)
     node_t *n = find_node(h->id);
     n->heard = xTaskGetTickCount();
     n->crc = h->crc;
+    bool panel = h->flags & HDR_PANEL;
+    if (panel != n->panel) {
+        ESP_LOGI(TAG, "node %02x%02x%02x: dashboard panel %s", h->id[3], h->id[4], h->id[5],
+                 panel ? "connected" : "gone");
+        n->panel = panel;
+    }
     bool send = h->crc != s_mine_crc &&
                 (n->sent_crc != s_mine_crc || n->state_sent == 0 || older_than(n->state_sent, STATE_MIN_S));
     if (send) {
@@ -392,7 +427,7 @@ static void node_rx(const hdr_t *h, int len, const struct sockaddr_in6 *from)
     memset(&s_rx, 0, sizeof(s_rx));
     memcpy(&s_rx, snap, body);
     s_rx_new = true;
-    s_take_uid = 0; /* a new state: the main unit handled the take (or it will come with the next) */
+    s_take = 0; /* a new state: the main unit handled the request (or it will come with the next) */
     s_main = *from;
     s_main_known = true;
     s_main_heard = xTaskGetTickCount();
@@ -409,18 +444,28 @@ static void node_tick(TickType_t *last_hello)
     bool known = s_main_known && !older_than(s_main_heard, CONNECTED_S);
     struct sockaddr_in6 to = s_main;
     uint32_t take = 0;
-    if (s_take_uid && known && (s_take_tries == 0 || older_than(s_take_sent, TAKE_RETRY_S))) {
-        take = s_take_uid | (s_take_undo ? TAKE_UNDO : 0);
+    if (s_take && known && (s_take_tries == 0 || older_than(s_take_sent, TAKE_RETRY_S))) {
+        take = s_take;
         s_take_sent = xTaskGetTickCount();
         if (++s_take_tries >= TAKE_TRIES) {
-            s_take_uid = 0;
+            s_take = 0;
         }
     }
     xSemaphoreGive(s_lock);
-    if (take) {
+    if (take & TAKE_SNOOZE) {
+        ESP_LOGI(TAG, "asking the main unit to snooze");
+        send_to(&to, MSG_TAKE, take, NULL);
+    } else if (take) {
         ESP_LOGI(TAG, "asking the main unit to %s dose %lu", take & TAKE_UNDO ? "undo" : "take",
                  (unsigned long)(take & 0xff));
         send_to(&to, MSG_TAKE, take, NULL);
+    }
+    /* The panel came or went: tell the main unit now, not at the next beacon */
+    static bool panel_sent;
+    bool panel = uart_link_panel_connected();
+    if (panel != panel_sent) {
+        panel_sent = panel;
+        changed = true;
     }
     /* Report a new state right away (the ack after a STATE); look for the main unit while it's quiet */
     if (changed && known) {
