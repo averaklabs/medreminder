@@ -10,6 +10,20 @@ enum DoseColors {
         0xf472b6,
     ]
 
+    /// Spoken names, same order (the comments in dose_colors.c); keep in step with `palette`
+    static let names = [
+        "Royal blue", "Indigo", "Purple", "Pink", "Orange", "Amber", "Teal", "Slate",
+        "Red", "Yellow", "Green", "Pale sky blue", "Brown", "Maroon", "Lime", "Emerald",
+        "Cyan", "Navy", "Peach", "Butter", "Mint", "Lavender", "Rose", "Charcoal",
+        "Light pink",
+    ]
+
+    /// "Royal blue"; "Slate" for an unknown index, as `rgb` falls back to slate
+    static func name(_ index: Int?) -> String {
+        guard let index, names.indices.contains(index) else { return "Slate" }
+        return names[index]
+    }
+
     /// Unknown index (older C5 firmware, or not read yet): slate.
     static func rgb(_ index: Int?) -> UInt32 {
         guard let index, palette.indices.contains(index) else { return 0x475569 }

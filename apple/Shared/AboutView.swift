@@ -16,7 +16,7 @@ struct AppLogo: View {
 
 /// About: the app, the Pill Reminder it reads (from Apple Home) and who made them.
 struct AboutView: View {
-    @State private var home = HomeStore()
+    @Environment(HomeStore.self) private var home
 
     private var appVersion: String {
         let info = Bundle.main.infoDictionary

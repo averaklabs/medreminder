@@ -18,6 +18,13 @@
 			remoteGlobalIDString = A1D0D00000000000000000E2;
 			remoteInfo = "DidI Watch";
 		};
+		A1D0D000000000000000001B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1D0D0000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1D0D00000000000000000E1;
+			remoteInfo = DidI;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -37,6 +44,7 @@
 /* Begin PBXFileReference section */
 		A1D0D00000000000000000A1 /* DidI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DidI.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1D0D00000000000000000A2 /* DidI Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "DidI Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1D0D00000000000000000A3 /* DidITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DidITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -53,6 +61,11 @@
 		A1D0D00000000000000000B3 /* DidIWatch */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = DidIWatch;
+			sourceTree = "<group>";
+		};
+		A1D0D00000000000000000B4 /* DidITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DidITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -72,6 +85,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1D0D00000000000000000C3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -81,6 +101,7 @@
 				A1D0D00000000000000000B2 /* Shared */,
 				A1D0D00000000000000000B1 /* DidI */,
 				A1D0D00000000000000000B3 /* DidIWatch */,
+				A1D0D00000000000000000B4 /* DidITests */,
 				A1D0D00000000000000000D2 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -90,6 +111,7 @@
 			children = (
 				A1D0D00000000000000000A1 /* DidI.app */,
 				A1D0D00000000000000000A2 /* DidI Watch.app */,
+				A1D0D00000000000000000A3 /* DidITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -141,6 +163,26 @@
 			productReference = A1D0D00000000000000000A2 /* DidI Watch.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A1D0D00000000000000000E3 /* DidITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1D0D00000000000000000F4 /* Build configuration list for PBXNativeTarget "DidITests" */;
+			buildPhases = (
+				A1D0D0000000000000000019 /* Sources */,
+				A1D0D00000000000000000C3 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1D0D000000000000000001A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A1D0D00000000000000000B4 /* DidITests */,
+			);
+			name = DidITests;
+			productName = DidITests;
+			productReference = A1D0D00000000000000000A3 /* DidITests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -156,6 +198,10 @@
 					};
 					A1D0D00000000000000000E2 = {
 						CreatedOnToolsVersion = 27.2;
+					};
+					A1D0D00000000000000000E3 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = A1D0D00000000000000000E1;
 					};
 				};
 			};
@@ -175,6 +221,7 @@
 			targets = (
 				A1D0D00000000000000000E1 /* DidI */,
 				A1D0D00000000000000000E2 /* DidI Watch */,
+				A1D0D00000000000000000E3 /* DidITests */,
 			);
 		};
 /* End PBXProject section */
@@ -211,6 +258,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1D0D0000000000000000019 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -219,6 +273,11 @@
 			platformFilter = ios;
 			target = A1D0D00000000000000000E2 /* DidI Watch */;
 			targetProxy = A1D0D0000000000000000018 /* PBXContainerItemProxy */;
+		};
+		A1D0D000000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1D0D00000000000000000E1 /* DidI */;
+			targetProxy = A1D0D000000000000000001B /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -430,6 +489,52 @@
 			};
 			name = Release;
 		};
+		A1D0D0000000000000000027 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VST7LNA8SW;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.averaklabs.meddot.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2,3";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DidI.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DidI";
+			};
+			name = Debug;
+		};
+		A1D0D0000000000000000028 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VST7LNA8SW;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.averaklabs.meddot.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2,3";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DidI.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DidI";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -456,6 +561,15 @@
 			buildConfigurations = (
 				A1D0D0000000000000000025 /* Debug */,
 				A1D0D0000000000000000026 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1D0D00000000000000000F4 /* Build configuration list for PBXNativeTarget "DidITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1D0D0000000000000000027 /* Debug */,
+				A1D0D0000000000000000028 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -6,7 +6,7 @@ import SwiftUI
 /// weather over timer. Dark like the panel, in its colors. Select the card to take the next dose; select
 /// a taken row to undo it.
 struct TVDashboardView: View {
-    @State private var store = HomeStore()
+    @Environment(HomeStore.self) private var store
     private let weather = WeatherStore.shared
     @State private var busy = false
     @State private var error: String? = nil
@@ -248,17 +248,11 @@ struct TVDashboardView: View {
     }
 
     private static func date(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "EEE d MMM"
-        return f.string(from: d).uppercased()
+        PosixFormat.string(d, "EEE d MMM").uppercased()
     }
 
     private static func time(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "HH:mm"
-        return f.string(from: d) + " hrs"
+        PosixFormat.string(d, "HH:mm") + " hrs"
     }
 }
 
@@ -580,16 +574,13 @@ private struct OverdueAlert: View {
     let busy: Bool
     let take: () -> Void
     let later: () -> Void
-    @State private var pulse = false
     @FocusState private var focused: Bool
 
     var body: some View {
         let color = dose.tile.colorIndex
         ZStack {
             Color.black.opacity(0.92)
-            Rectangle()
-                .strokeBorder(Dash.overdue, lineWidth: 24)
-                .opacity(pulse ? 1 : 0.3)
+            PulsingBorder(cornerRadius: 0, lineWidth: 24, color: Dash.overdue, dim: 0.3)
             VStack(spacing: 44) {
                 Label("Dose overdue", systemImage: "exclamationmark.circle.fill")
                     .font(.system(size: 64, weight: .bold))
@@ -643,7 +634,6 @@ private struct OverdueAlert: View {
         .onAppear {
             focused = true
             TVAmbient.shared.touch()
-            withAnimation(.easeInOut(duration: 0.8).repeatForever()) { pulse = true }
         }
         .task(id: dose.id) {
             while !Task.isCancelled {
@@ -659,15 +649,12 @@ private struct OverdueAlert: View {
 /// Over everything when the timer runs out: pulsing red border, "Timer done", Done (focused)
 private struct TimerDone: View {
     let timer: TVTimer
-    @State private var pulse = false
     @FocusState private var focused: Bool
 
     var body: some View {
         ZStack {
             Color.black.opacity(0.9)
-            Rectangle()
-                .strokeBorder(Dash.overdue, lineWidth: 24)
-                .opacity(pulse ? 1 : 0.3)
+            PulsingBorder(cornerRadius: 0, lineWidth: 24, color: Dash.overdue, dim: 0.3, period: 0.7)
             VStack(spacing: 50) {
                 Image(systemName: "timer")
                     .font(.system(size: 120, weight: .semibold))
@@ -692,7 +679,6 @@ private struct TimerDone: View {
         .focusSection()
         .onAppear {
             focused = true
-            withAnimation(.easeInOut(duration: 0.7).repeatForever()) { pulse = true }
         }
     }
 }
@@ -837,10 +823,7 @@ private struct CalendarTile: View {
 
     private static func dayTitle(_ offset: Int, _ day: Date) -> String {
         if offset == 1 { return "TOMORROW" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "EEE d MMM"
-        return f.string(from: day).uppercased()
+        return PosixFormat.string(day, "EEE d MMM").uppercased()
     }
 }
 
@@ -1004,10 +987,7 @@ private struct CalendarAgenda: View {
     }
 
     private static func fmt(_ d: Date, _ format: String) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = format
-        return f.string(from: d)
+        PosixFormat.string(d, format)
     }
 
     private static func why(_ status: CalendarFeed.Status) -> String {
@@ -1126,10 +1106,7 @@ private struct WeatherTile: View {
 
     /// "2100", 24 h as everywhere else
     static func hour(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "HHmm"
-        return f.string(from: d)
+        PosixFormat.string(d, "HHmm")
     }
 }
 
@@ -1280,10 +1257,7 @@ private struct WeatherForecast: View {
     }
 
     private static func fmt(_ d: Date, _ format: String) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = format
-        return f.string(from: d)
+        PosixFormat.string(d, format)
     }
 }
 

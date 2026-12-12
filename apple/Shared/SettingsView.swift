@@ -26,7 +26,7 @@ enum Appearance: Int, CaseIterable {
 /// (the C5): "Overdue after" and the dose schedule.
 struct SettingsView: View {
     @AppStorage("appearance") private var appearance = Appearance.system.rawValue
-    @State private var link = AppLink()
+    @Environment(AppLink.self) private var link
     @State private var error: String? = nil
     @State private var confirmUnpair = false
 
@@ -70,7 +70,7 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
-        .task { await link.start() }
+        .task { await link.startIfNeeded() }
         .alert("Pill Reminder", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -185,7 +185,18 @@ struct DoseListView: View {
         .buttonStyle(.plain)
         #endif
         .navigationTitle("Doses")
-        .refreshable { try? await link.reload() }
+        .refreshable {
+            do {
+                try await link.reload()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+        .alert("Pill Reminder", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(error ?? "")
+        }
     }
 }
 
@@ -245,7 +256,8 @@ struct DoseEditor: View {
                                 }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Color \(c)")
+                        .accessibilityLabel(DoseColors.name(c))
+                        .accessibilityAddTraits(dose.color == c ? .isSelected : [])
                     }
                 }
                 .padding(.vertical, 6)

@@ -4,7 +4,7 @@ import SwiftUI
 /// iPhone / iPad: the next dose as a big card in its color (tap to take, 10 s undo), then
 /// today's doses as colored rows (hold a taken one to undo). Same states as the C5.
 struct PhoneDosesView: View {
-    @State private var store = HomeStore()
+    @Environment(HomeStore.self) private var store
     @State private var undo: (dose: DoseTile, until: Date)? = nil
     @State private var busy = false
     @State private var error: String? = nil
@@ -138,10 +138,7 @@ struct PhoneDosesView: View {
 
     /// "WED 25 NOV · 1412 hrs", as on the C5
     private static func banner(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "EEE d MMM · HHmm 'hrs'"
-        return f.string(from: date).uppercased().replacingOccurrences(of: "HRS", with: "hrs")
+        PosixFormat.string(date, "EEE d MMM · HHmm 'hrs'").uppercased().replacingOccurrences(of: "HRS", with: "hrs")
     }
 }
 
@@ -151,18 +148,26 @@ private struct NextCard: View {
     let dose: Today.Dose
     let busy: Bool
     let take: () -> Void
+    // The card's big type grows with the user's text size, like the rest of the page
+    @ScaledMetric(relativeTo: .largeTitle) private var timeSize: CGFloat = 56
+    @ScaledMetric(relativeTo: .title) private var nameSize: CGFloat = 30
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var overdue: Bool { dose.state == .overdue }
 
     var body: some View {
         let text = DoseColors.text(dose.tile.colorIndex)
+        // At accessibility sizes the time fills the width: "in 25 min" goes under it instead of beside it
+        let top = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         Button(action: take) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
+                top {
                     Text(Today.time(dose.tile.minute))
-                        .font(.system(size: 56, weight: .bold, design: .rounded))
+                        .font(.system(size: timeSize, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                    Spacer()
+                    if !typeSize.isAccessibilitySize { Spacer() }
                     Text(Today.when(dose))
                         .font(.headline)
                         .padding(.horizontal, 10)
@@ -172,8 +177,8 @@ private struct NextCard: View {
                                     in: Capsule())
                 }
                 Text(dose.tile.name)
-                    .font(.system(size: 30, weight: .semibold))
-                    .lineLimit(2)
+                    .font(.system(size: nameSize, weight: .semibold))
+                    .lineLimit(3)
                 Text(busy ? "Taking…" : "Tap when taken")
                     .font(.subheadline)
                     .opacity(0.85)
@@ -259,5 +264,7 @@ private struct DoseRow: View {
 
 #Preview {
     PhoneDosesView()
+        .environment(HomeStore())
+        .environment(AppLink())
 }
 #endif
