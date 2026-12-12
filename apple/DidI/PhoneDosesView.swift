@@ -10,6 +10,7 @@ struct PhoneDosesView: View {
     @State private var error: String? = nil
     /// Counts successful takes: the success haptic follows it (not `busy`, which also ends on a failure)
     @State private var takes = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         NavigationStack {
@@ -64,8 +65,13 @@ struct PhoneDosesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // Header: the Averak Labs badge (the app icon, 90 pt; opens About) to the left of the title
-                // and the date
-                HStack(spacing: 14) {
+                // and the date. At accessibility text sizes the badge goes above, and the date and the time
+                // get a line each (side by side they wrapped mid-banner, "· 2207 hrs" alone on a line).
+                let stacked = typeSize.isAccessibilitySize
+                let header = stacked
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 14))
+                header {
                     NavigationLink {
                         AboutView()
                     } label: {
@@ -79,9 +85,16 @@ struct PhoneDosesView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Did I?")
                             .font(.largeTitle.bold())
-                        Text(Self.banner(now))
-                            .font(.headline)
-                            .foregroundStyle(.secondary)
+                        Group {
+                            if stacked {
+                                Text(PosixFormat.string(now, "EEE d MMM").uppercased())
+                                Text(PosixFormat.string(now, "HHmm") + " hrs")
+                            } else {
+                                Text(Self.banner(now))
+                            }
+                        }
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
                     }
                 }
 
