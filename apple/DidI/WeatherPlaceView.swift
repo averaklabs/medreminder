@@ -104,13 +104,18 @@ private final class PlaceSearch: NSObject, MKLocalSearchCompleterDelegate {
         }
     }
 
+    // The completer was made on the main thread and calls back there. MKLocalSearchCompletion isn't
+    // Sendable, so the results can't be handed to another task: assert main instead of hopping.
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        let found = Array(completer.results.prefix(8))
-        Task { @MainActor in self.results = found }
+        MainActor.assumeIsolated {
+            self.results = Array(self.completer.results.prefix(8))   // the same completer, read on main
+        }
     }
 
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
-        Task { @MainActor in self.results = [] }
+        MainActor.assumeIsolated {
+            self.results = []
+        }
     }
 }
 #endif

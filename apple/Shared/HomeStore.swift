@@ -1,5 +1,6 @@
 import HomeKit
 import Observation
+import OSLog
 
 /// One dose tile from the Pill Reminder bridge (an On/Off plug per dose, firmware 7e).
 struct DoseTile: Identifiable {
@@ -10,7 +11,14 @@ struct DoseTile: Identifiable {
     let weekday: Int?     // Calendar weekday (1 = Sunday) for weekly doses, nil = daily
     let colorIndex: Int?  // dose palette index, from the SerialNumber
     let room: String
-    let taken: Bool?      // nil until HomeKit has a value
+    var taken: Bool?      // nil until HomeKit has a value
+}
+
+/// The Pill Reminder itself (the Matter bridge) as Home knows it
+struct ReminderInfo {
+    let name: String      // its name in Home
+    let model: String
+    let firmware: String
 }
 
 /// Reads the Pill Reminder's accessories from Apple Home and follows their changes.
@@ -28,8 +36,7 @@ final class HomeStore: NSObject {
     private(set) var homeName = ""
     private(set) var doses: [DoseTile] = []
     private(set) var overdue: Bool? = nil   // the "Dose overdue" contact sensor: open = overdue
-    /// The Pill Reminder itself (the Matter bridge): name in Home, model, firmware version
-    private(set) var reminder: (name: String, model: String, firmware: String)? = nil
+    private(set) var reminder: ReminderInfo? = nil
 
     @ObservationIgnored private let manager = HMHomeManager()
     @ObservationIgnored private var followed: Set<UUID> = []   // characteristics already set up
@@ -50,20 +57,27 @@ final class HomeStore: NSObject {
     func setTaken(_ dose: DoseTile, _ taken: Bool) async throws {
         #if targetEnvironment(simulator)
         if let i = doses.firstIndex(where: { $0.id == dose.id }), power[dose.id] == nil {
-            let d = doses[i]
-            doses[i] = DoseTile(id: d.id, label: d.label, name: d.name, minute: d.minute, weekday: d.weekday,
-                                colorIndex: d.colorIndex, room: d.room, taken: taken)
+            doses[i].taken = taken
             return
         }
         #endif
-        guard let c = power[dose.id] else { return }
-        try await c.writeValue(taken)
+        guard let c = power[dose.id] else {
+            Log.home.error("no On/Off characteristic for a dose; change not sent")
+            return
+        }
+        do {
+            try await c.writeValue(taken)
+        } catch {
+            Log.home.error("write \(taken, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            throw error
+        }
     }
 
     private func reload() {
         if manager.authorizationStatus.contains(.determined),
            !manager.authorizationStatus.contains(.authorized) {
             status = .noAccess
+            Log.home.notice("no HomeKit access")
             #if targetEnvironment(simulator)
             showSample()
             #endif
@@ -87,7 +101,8 @@ final class HomeStore: NSObject {
         }
 
         if let bridge = ours.first(where: { !$0.isBridged }) {
-            reminder = (bridge.name, bridge.model ?? "", bridge.firmwareVersion ?? "")
+            reminder = ReminderInfo(name: bridge.name, model: bridge.model ?? "",
+                                    firmware: bridge.firmwareVersion ?? "")
         }
 
         var tiles: [DoseTile] = []
@@ -131,9 +146,17 @@ final class HomeStore: NSObject {
     private func follow(_ c: HMCharacteristic, notify: Bool) {
         guard followed.insert(c.uniqueIdentifier).inserted else { return }
         if notify && !c.isNotificationEnabled {
-            c.enableNotification(true) { _ in }
+            c.enableNotification(true) { error in
+                if let error {
+                    Log.home.error("notifications not enabled: \(error.localizedDescription, privacy: .public)")
+                }
+            }
         }
-        c.readValue { _ in
+        c.readValue { error in
+            if let error {
+                // the cached value stays; the next notification or homes update tries again
+                Log.home.error("read failed: \(error.localizedDescription, privacy: .public)")
+            }
             Task { @MainActor in self.reload() }
         }
     }
@@ -142,31 +165,44 @@ final class HomeStore: NSObject {
 
     private static let weekdays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
 
+    /// What a dose tile's serial and name say
+    struct DoseFields: Equatable {
+        var name: String
+        var minute: Int? = nil     // minute of the day
+        var weekday: Int? = nil    // Calendar weekday, 1 = Sunday; nil = daily
+        var color: Int? = nil      // palette index
+    }
+
     /// Time, weekday and color come from the SerialNumber the C5 sets ("K-0930-TUE-C03"), which
-    /// a rename in Home doesn't touch; the label ("Karen 0930 TUE") is the fallback for the time.
-    private static func tile(_ a: HMAccessory, serial: String?, taken: Bool?) -> DoseTile {
-        var minute: Int? = nil
-        var weekday: Int? = nil
-        var color: Int? = nil
+    /// a rename in Home doesn't touch; the label ("Karen 0930 TUE") is the fallback for the time and
+    /// weekday. The name is the label without its trailing time / weekday words.
+    static func doseFields(serial: String?, label: String) -> DoseFields {
+        var f = DoseFields(name: label)
         if let serial {
             for part in serial.split(separator: "-") {
-                if let m = minuteOfDay(part) { minute = m }
-                if let w = weekdays.firstIndex(of: String(part)) { weekday = w + 1 }
-                if part.hasPrefix("C"), let c = Int(part.dropFirst()) { color = c }
+                if let m = minuteOfDay(part) { f.minute = m }
+                if let w = weekdays.firstIndex(of: String(part)) { f.weekday = w + 1 }
+                if part.hasPrefix("C"), let c = Int(part.dropFirst()) { f.color = c }
             }
         }
-        var words = a.name.split(separator: " ")
+        var words = label.split(separator: " ")
         while let last = words.last, minuteOfDay(last) != nil || weekdays.contains(String(last)) {
-            if minute == nil, let m = minuteOfDay(last) { minute = m }
-            if weekday == nil, let w = weekdays.firstIndex(of: String(last)) { weekday = w + 1 }
+            if f.minute == nil, let m = minuteOfDay(last) { f.minute = m }
+            if f.weekday == nil, let w = weekdays.firstIndex(of: String(last)) { f.weekday = w + 1 }
             words.removeLast()
         }
+        if !words.isEmpty { f.name = words.joined(separator: " ") }
+        return f
+    }
+
+    private static func tile(_ a: HMAccessory, serial: String?, taken: Bool?) -> DoseTile {
+        let f = doseFields(serial: serial, label: a.name)
         return DoseTile(id: a.uniqueIdentifier,
                         label: a.name,
-                        name: words.isEmpty ? a.name : words.joined(separator: " "),
-                        minute: minute,
-                        weekday: weekday,
-                        colorIndex: color,
+                        name: f.name,
+                        minute: f.minute,
+                        weekday: f.weekday,
+                        colorIndex: f.color,
                         room: a.room?.name ?? "",
                         taken: taken)
     }

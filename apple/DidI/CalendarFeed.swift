@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import OSLog
 
 /// The household's calendar as an iCalendar (.ics) feed, e.g. Cozi's, for the TV's calendar tile: the
 /// same rules as the dashboard panel (dashboard/main/calendar.c). The feed URL is private: it lives in
@@ -97,6 +98,7 @@ final class CalendarFeed {
             let (data, response) = try await URLSession.shared.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard code == 200, let text = String(data: data, encoding: .utf8) else {
+                Log.calendar.error("feed fetch: HTTP \(code, privacy: .public), \(data.count, privacy: .public) bytes")
                 if events.isEmpty { status = .failed(code == 0 ? "Calendar unreachable" : "Calendar answered \(code)") }
                 return false
             }
@@ -106,6 +108,7 @@ final class CalendarFeed {
             status = .ready
             return true
         } catch {
+            Log.calendar.error("feed fetch failed: \((error as? URLError)?.code.rawValue ?? -1, privacy: .public)")
             if events.isEmpty { status = .failed("Calendar unreachable") }
             return false
         }
@@ -144,7 +147,8 @@ final class CalendarFeed {
         var add = q
         add[kSecValueData as String] = Data(url.utf8)
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
+        let status = SecItemAdd(add as CFDictionary, nil)
+        if status != errSecSuccess { Log.calendar.error("keychain save failed: \(status, privacy: .public)") }
     }
 
     // MARK: Parsing
@@ -222,22 +226,14 @@ final class CalendarFeed {
 
     /// "20261125" (all day), "20261125T090000" (TZID or floating), "20261125T150000Z" (UTC)
     private static func date(_ v: String, _ params: [String: String]) -> (Date, Bool, TimeZone)? {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
         if v.count == 8 || params["VALUE"]?.uppercased() == "DATE" {
-            f.dateFormat = "yyyyMMdd"
-            f.timeZone = .current
-            return f.date(from: String(v.prefix(8))).map { ($0, true, .current) }
+            return PosixFormat.formatter("yyyyMMdd").date(from: String(v.prefix(8))).map { ($0, true, .current) }
         }
         if v.hasSuffix("Z") {
-            f.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
-            f.timeZone = TimeZone(identifier: "UTC")
-            return f.date(from: v).map { ($0, false, .current) }
+            return PosixFormat.formatter("yyyyMMdd'T'HHmmss'Z'", timeZone: .gmt).date(from: v).map { ($0, false, .current) }
         }
         let tz = params["TZID"].flatMap { TimeZone(identifier: $0) } ?? .current
-        f.dateFormat = "yyyyMMdd'T'HHmmss"
-        f.timeZone = tz
-        return f.date(from: v).map { ($0, false, tz) }
+        return PosixFormat.formatter("yyyyMMdd'T'HHmmss", timeZone: tz).date(from: v).map { ($0, false, tz) }
     }
 
     // MARK: Expansion

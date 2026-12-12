@@ -744,7 +744,11 @@ reads); opening the port resets the board. Factory flash: `~/esp/backups/crowpan
     overdue (7e); no firmware changes. The simulators have no real home ("No home found"): real
     data needs a device and a development team. Build checks (`apple/build/` is gitignored):
     `xcodebuild -project DidI.xcodeproj -scheme DidI -destination 'generic/platform=iOS Simulator' -derivedDataPath build build`
-    (also `tvOS Simulator`; scheme `"DidI Watch"` with `watchOS Simulator`). Keep its commits
+    (also `tvOS Simulator`; scheme `"DidI Watch"` with `watchOS Simulator`), run from `apple/`.
+    Swift 6 language mode, main-actor default isolation. Unit tests (`DidITests/`, Swift Testing,
+    hosted by the iOS app; pure logic: Today, dose serial parsing, app link helpers, calendar rules):
+    `cd apple && xcodebuild test -project DidI.xcodeproj -scheme DidI -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath build`.
+    Logs: os Logger, subsystem `com.averaklabs.meddot` (`Shared/Log.swift`). Keep its commits
     separate from firmware work.
     - 2026-11-25: runs on the iPhone (EDITH, iPhone Air, iOS 27.2) and the Living Room Apple TV
       (paired with Xcode over the network) and the Apple Watch, and lists every dose from Home

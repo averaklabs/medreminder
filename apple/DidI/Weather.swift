@@ -1,6 +1,8 @@
+#if os(tvOS)   // the TV's weather tile only
 import CoreLocation
 import Foundation
 import MapKit
+import OSLog
 
 /// Weather from Open-Meteo (api.open-meteo.com: free, no account or key), as the dashboard panel gets
 /// it (dashboard/main/weather.c), for the TV's weather tile. Where: this device's location (asked once)
@@ -179,6 +181,7 @@ final class WeatherStore: NSObject, CLLocationManagerDelegate {
             status = .ready
             return true
         } catch {
+            Log.weather.error("fetch failed: \(error.localizedDescription, privacy: .public)")
             if now == nil { status = .failed }
             return false
         }
@@ -290,3 +293,4 @@ final class WeatherStore: NSObject, CLLocationManagerDelegate {
         }
     }
 }
+#endif

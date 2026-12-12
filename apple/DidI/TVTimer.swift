@@ -23,6 +23,9 @@ final class TVTimer {
 
     var running: Bool { endsAt != nil }
 
+    // Every start, pause, reset and finish calls TVAmbient.applyIdleTimer(): the screen saver follows the
+    // timer and "Keep Did I? on screen" (TVAmbient decides)
+
     /// Seconds left: running, paused, or the set time when idle
     func left(at now: Date) -> TimeInterval {
         if let endsAt { return max(0, endsAt.timeIntervalSince(now)) }
@@ -39,14 +42,14 @@ final class TVTimer {
             pausedLeft = max(0, endsAt.timeIntervalSinceNow)
             self.endsAt = nil
             waiter?.cancel()
-            idle(true)
+            TVAmbient.shared.applyIdleTimer()
             return
         }
         let left = pausedLeft ?? TimeInterval(minutes * 60)
         pausedLeft = nil
         let end = Date.now.addingTimeInterval(left)
         endsAt = end
-        idle(false)
+        TVAmbient.shared.applyIdleTimer()
         waiter = Task { [weak self] in
             try? await Task.sleep(for: .seconds(left))
             guard !Task.isCancelled else { return }
@@ -58,7 +61,7 @@ final class TVTimer {
         waiter?.cancel()
         endsAt = nil
         pausedLeft = nil
-        idle(true)
+        TVAmbient.shared.applyIdleTimer()
     }
 
     /// "Timer done" dismissed
@@ -74,7 +77,7 @@ final class TVTimer {
         endsAt = nil
         pausedLeft = nil
         done = true
-        idle(false)
+        TVAmbient.shared.applyIdleTimer()
         chimes = Task { [weak self] in
             for _ in 0..<12 {   // every 10 s for 2 min
                 guard let self, !Task.isCancelled, self.done else { return }
@@ -82,11 +85,6 @@ final class TVTimer {
                 try? await Task.sleep(for: .seconds(10))
             }
         }
-    }
-
-    /// The screen saver follows the timer and "Keep Did I? on screen" (TVAmbient decides)
-    private func idle(_ allowed: Bool) {
-        TVAmbient.shared.applyIdleTimer()
     }
 
     /// "9:41", "60:00"

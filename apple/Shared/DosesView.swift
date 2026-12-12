@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Today's doses from Apple Home. Shared by every platform; List adapts to each one.
 struct DosesView: View {
-    @State private var store = HomeStore()
+    @Environment(HomeStore.self) private var store
 
     var body: some View {
         NavigationStack {
@@ -74,4 +74,5 @@ private struct DoseRow: View {
 
 #Preview {
     DosesView()
+        .environment(HomeStore())
 }

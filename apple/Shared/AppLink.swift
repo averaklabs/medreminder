@@ -4,6 +4,7 @@ import Foundation
 import Network
 import Observation
 import Security
+import OSLog
 
 /// The C5's app link (firmware/main/app_link.c; wire format in app_link_proto.h): the only way the
 /// app changes shared state. The schedule and "Overdue after" live on the C5; appearance stays on
@@ -72,13 +73,33 @@ final class AppLink {
     @ObservationIgnored private var waiter: (id: Int, cont: CheckedContinuation<[UInt8]?, Never>)?
     @ObservationIgnored private var waiterSeq = 0
     @ObservationIgnored private var pairCancelled = false
+    /// The last request in line: requests run one at a time (see `request`)
+    @ObservationIgnored private var lastRequest: Task<Void, Never>?
+    @ObservationIgnored private var started = false
 
     // MARK: Finding the C5
 
+    /// Settings opened. The first time (or after it wasn't found): find the C5. Later: refresh what it
+    /// holds, and look for it again if it stopped answering (a new address, say).
+    func startIfNeeded() async {
+        guard started, state != .notFound else { return await start() }
+        guard state == .paired else { return }
+        do {
+            try await reload()
+        } catch LinkError.noAnswer {
+            Log.link.notice("no answer on refresh; searching again")
+            await start()
+        } catch {
+            Log.link.error("refresh failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Browse for the C5, connect, and load the shared settings and doses if paired.
     func start() async {
+        started = true
         state = .searching
         guard let endpoint = await browse() else {
+            Log.link.notice("Pill Reminder not found (_meddot._udp)")
             state = .notFound
             return
         }
@@ -88,7 +109,16 @@ final class AppLink {
             return
         }
         state = .paired
-        try? await reload()
+        await reloadLogged()
+    }
+
+    /// reload() where nobody shows the error: log it (Settings shows what it has)
+    private func reloadLogged() async {
+        do {
+            try await reload()
+        } catch {
+            Log.link.error("reload failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func browse() async -> NWEndpoint? {
@@ -170,6 +200,12 @@ final class AppLink {
         waiterSeq += 1
         let id = waiterSeq
         return await withCheckedContinuation { cont in
+            // One waiter at a time: an earlier one still waiting gets nil rather than never resuming
+            // (requests are serialized, but pairing's exchanges are not)
+            if let old = waiter {
+                waiter = nil
+                old.cont.resume(returning: nil)
+            }
             waiter = (id, cont)
             Task { @MainActor in
                 try? await Task.sleep(for: timeout)
@@ -236,10 +272,12 @@ final class AppLink {
                 guard r.count >= 86, Self.mac(key, Array(r[0..<70])) == Array(r[70..<86]) else {
                     throw LinkError.badReply
                 }
-                pairing = Pairing(client: r[69], key: Data(key), counter: 0)
-                Keychain.save(pairing!)
+                let paired = Pairing(client: r[69], key: Data(key), counter: 0)
+                pairing = paired
+                Keychain.save(paired)
+                Log.link.notice("paired as client \(paired.client, privacy: .public)")
                 state = .paired
-                try? await reload()
+                await reloadLogged()
                 return
             }
             try? await Task.sleep(for: .seconds(1))
@@ -251,7 +289,12 @@ final class AppLink {
 
     /// Forget the pairing here and on the C5.
     func unpair() async {
-        _ = try? await request(.forget)
+        do {
+            _ = try await request(.forget)
+        } catch {
+            // forgotten here anyway; the C5 keeps the slot until it's replaced (up to 6 apps)
+            Log.link.notice("forget not confirmed: \(error.localizedDescription, privacy: .public)")
+        }
         pairing = nil
         Keychain.delete()
         overdue = nil
@@ -285,7 +328,20 @@ final class AppLink {
 
     // MARK: Requests
 
+    /// One request at a time, in the order they were made: they share one connection, inbox and
+    /// waiter, and the C5 drops a counter lower than the last one it saw (an overtaken request would
+    /// be refused as a replay).
     private func request(_ op: LinkProto.Op, body: [UInt8] = []) async throws -> [UInt8] {
+        let previous = lastRequest
+        let task = Task { () async throws -> [UInt8] in
+            await previous?.value
+            return try await self.send(op, body: body)
+        }
+        lastRequest = Task { _ = try? await task.value }
+        return try await task.value
+    }
+
+    private func send(_ op: LinkProto.Op, body: [UInt8]) async throws -> [UInt8] {
         guard var p = pairing else { throw LinkError.notPaired }
         guard connection != nil else { throw LinkError.notFound }
         // Must grow on every request, even after this app's data was lost: seconds since 2024 x 16
@@ -302,6 +358,7 @@ final class AppLink {
         }) else { throw LinkError.noAnswer }
         let status = r[10]
         if status == 1 {  // unknown client: the C5 forgot this device
+            Log.link.notice("the Pill Reminder no longer knows this device; unpaired")
             pairing = nil
             Keychain.delete()
             state = .unpaired
@@ -319,7 +376,7 @@ final class AppLink {
         }
     }
 
-    private static func parseDoses(_ b: [UInt8]) throws -> [LinkDose] {
+    static func parseDoses(_ b: [UInt8]) throws -> [LinkDose] {
         guard let n = b.first, b.count >= 1 + Int(n) * 21 else { throw LinkError.badReply }
         return (0..<Int(n)).map { i in
             let o = 1 + i * 21
@@ -329,15 +386,15 @@ final class AppLink {
         }
     }
 
-    private static func mac(_ key: [UInt8], _ data: [UInt8]) -> [UInt8] {
+    static func mac(_ key: [UInt8], _ data: [UInt8]) -> [UInt8] {
         Array(HMAC<SHA256>.authenticationCode(for: data, using: SymmetricKey(data: key)).prefix(16))
     }
 
-    private static func le32(_ b: [UInt8], _ o: Int) -> UInt32 {
+    static func le32(_ b: [UInt8], _ o: Int) -> UInt32 {
         UInt32(b[o]) | UInt32(b[o + 1]) << 8 | UInt32(b[o + 2]) << 16 | UInt32(b[o + 3]) << 24
     }
 
-    private static func le32bytes(_ v: UInt32) -> [UInt8] {
+    static func le32bytes(_ v: UInt32) -> [UInt8] {
         [UInt8(v & 0xff), UInt8(v >> 8 & 0xff), UInt8(v >> 16 & 0xff), UInt8(v >> 24 & 0xff)]
     }
 }
@@ -360,23 +417,38 @@ enum Keychain {
         var q = query
         q[kSecReturnData as String] = true
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return try? JSONDecoder().decode(Pairing.self, from: data)
-    }
-
-    static func save(_ p: Pairing) {
-        guard let data = try? JSONEncoder().encode(p) else { return }
-        let attrs: [String: Any] = [kSecValueData as String: data]
-        if SecItemUpdate(query as CFDictionary, attrs as CFDictionary) == errSecItemNotFound {
-            var q = query
-            q[kSecValueData as String] = data
-            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(q as CFDictionary, nil)
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        guard status == errSecSuccess, let data = out as? Data else {
+            if status != errSecItemNotFound { Log.link.error("keychain read failed: \(status, privacy: .public)") }
+            return nil
+        }
+        do {
+            return try JSONDecoder().decode(Pairing.self, from: data)
+        } catch {
+            Log.link.error("stored pairing unreadable: \(error.localizedDescription, privacy: .public)")
+            return nil
         }
     }
 
+    static func save(_ p: Pairing) {
+        guard let data = try? JSONEncoder().encode(p) else { return }   // plain Codable struct: can't fail
+        let attrs: [String: Any] = [kSecValueData as String: data]
+        var status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
+        if status == errSecItemNotFound {
+            var q = query
+            q[kSecValueData as String] = data
+            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            status = SecItemAdd(q as CFDictionary, nil)
+        }
+        // the pairing then lasts only while the app runs; the counter recovers from the clock
+        if status != errSecSuccess { Log.link.error("keychain save failed: \(status, privacy: .public)") }
+    }
+
     static func delete() {
-        SecItemDelete(query as CFDictionary)
+        let status = SecItemDelete(query as CFDictionary)
+        if status != errSecSuccess, status != errSecItemNotFound {
+            Log.link.error("keychain delete failed: \(status, privacy: .public)")
+        }
     }
 }
 #endif

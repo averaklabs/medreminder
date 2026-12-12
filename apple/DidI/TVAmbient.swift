@@ -93,16 +93,20 @@ struct AmbientScreen: View {
     let timer: TVTimer
     let ambient: TVAmbient
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.periodic(from: .distantPast, by: 1)) { context in
             let now = context.date
             let night = TVAmbient.night(now)
+            // Reduce Motion: no gliding; the block jumps to its next spot once a minute (it still has to move
+            // for burn-in)
+            let spot = reduceMotion ? Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 60).rounded(.down) * 60) : now
             GeometryReader { geo in
                 block(now, night: night)
                     .fixedSize()
-                    .position(Self.drift(now, in: geo.size))
-                    .animation(.linear(duration: 1), value: now)
+                    .position(Self.drift(spot, in: geo.size))
+                    .animation(reduceMotion ? nil : .linear(duration: 1), value: now)
             }
         }
         .background(.black)
@@ -170,10 +174,7 @@ struct AmbientScreen: View {
     }
 
     private static func time(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "HHmm"
-        return f.string(from: d)
+        PosixFormat.string(d, "HHmm")
     }
 
     private struct Invisible: ButtonStyle {
