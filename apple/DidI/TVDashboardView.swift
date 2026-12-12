@@ -418,7 +418,6 @@ private struct NextCard: View {
     let dose: Today.Dose
     let busy: Bool
     let take: () -> Void
-    @State private var pulse = false
 
     private var overdue: Bool { dose.state == .overdue }
     private var early: Bool { dose.state == .upcoming && dose.minutesFromNow > 60 }
@@ -460,17 +459,12 @@ private struct NextCard: View {
                         in: RoundedRectangle(cornerRadius: Dash.radius, style: .continuous))
             .overlay {
                 if overdue {
-                    RoundedRectangle(cornerRadius: Dash.radius, style: .continuous)
-                        .strokeBorder(Dash.overdue, lineWidth: 8)
-                        .opacity(pulse ? 1 : 0.35)
+                    PulsingBorder(cornerRadius: Dash.radius, lineWidth: 8)
                 }
             }
         }
         .buttonStyle(FocusRing(glow: overdue ? Dash.overdue : DoseColors.color(dose.tile.colorIndex)))
         .disabled(busy || early)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.8).repeatForever()) { pulse = true }
-        }
         .accessibilityLabel("\(dose.tile.name) \(Today.time(dose.tile.minute)), \(Today.when(dose))")
     }
 }

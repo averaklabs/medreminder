@@ -8,6 +8,8 @@ struct PhoneDosesView: View {
     @State private var undo: (dose: DoseTile, until: Date)? = nil
     @State private var busy = false
     @State private var error: String? = nil
+    /// Counts successful takes: the success haptic follows it (not `busy`, which also ends on a failure)
+    @State private var takes = 0
 
     var body: some View {
         NavigationStack {
@@ -48,6 +50,13 @@ struct PhoneDosesView: View {
             } message: {
                 Text(error ?? "")
             }
+            .sensoryFeedback(.success, trigger: takes)
+            // The Undo strip goes away exactly when its 10 s are up (the TimelineView only ticks every 15 s)
+            .task(id: undo?.until) {
+                guard let until = undo?.until else { return }
+                try? await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))
+                if !Task.isCancelled, undo?.until == until { undo = nil }
+            }
         }
     }
 
@@ -82,7 +91,7 @@ struct PhoneDosesView: View {
                     DoneCard(tomorrow: store.doses.first?.minute)
                 }
 
-                if let undo, undo.until > now {
+                if let undo {
                     UndoStrip(dose: undo.dose, until: undo.until) { set(undo.dose, taken: false) }
                 }
 
@@ -120,6 +129,7 @@ struct PhoneDosesView: View {
             do {
                 try await store.setTaken(dose, taken)
                 undo = taken ? (dose, Date.now.addingTimeInterval(10)) : nil
+                if taken { takes += 1 }
             } catch {
                 self.error = error.localizedDescription
             }
@@ -141,7 +151,6 @@ private struct NextCard: View {
     let dose: Today.Dose
     let busy: Bool
     let take: () -> Void
-    @State private var pulse = false
 
     private var overdue: Bool { dose.state == .overdue }
 
@@ -176,18 +185,12 @@ private struct NextCard: View {
             .background(DoseColors.color(dose.tile.colorIndex), in: RoundedRectangle(cornerRadius: 22))
             .overlay {
                 if overdue {
-                    RoundedRectangle(cornerRadius: 22)
-                        .strokeBorder(DoseColors.overdue, lineWidth: 5)
-                        .opacity(pulse ? 1 : 0.35)
+                    PulsingBorder(cornerRadius: 22, style: .circular, lineWidth: 5)
                 }
             }
         }
         .buttonStyle(.plain)
         .disabled(busy || dose.state == .upcoming && dose.minutesFromNow > 60)
-        .sensoryFeedback(.success, trigger: busy) { old, new in old && !new }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.8).repeatForever()) { pulse = true }
-        }
         .accessibilityLabel("\(dose.tile.name) \(Today.time(dose.tile.minute)), \(Today.when(dose))")
         .accessibilityHint("Marks it taken")
     }

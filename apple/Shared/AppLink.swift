@@ -72,6 +72,8 @@ final class AppLink {
     @ObservationIgnored private var waiter: (id: Int, cont: CheckedContinuation<[UInt8]?, Never>)?
     @ObservationIgnored private var waiterSeq = 0
     @ObservationIgnored private var pairCancelled = false
+    /// The last request in line: requests run one at a time (see `request`)
+    @ObservationIgnored private var lastRequest: Task<Void, Never>?
 
     // MARK: Finding the C5
 
@@ -170,6 +172,12 @@ final class AppLink {
         waiterSeq += 1
         let id = waiterSeq
         return await withCheckedContinuation { cont in
+            // One waiter at a time: an earlier one still waiting gets nil rather than never resuming
+            // (requests are serialized, but pairing's exchanges are not)
+            if let old = waiter {
+                waiter = nil
+                old.cont.resume(returning: nil)
+            }
             waiter = (id, cont)
             Task { @MainActor in
                 try? await Task.sleep(for: timeout)
@@ -285,7 +293,20 @@ final class AppLink {
 
     // MARK: Requests
 
+    /// One request at a time, in the order they were made: they share one connection, inbox and
+    /// waiter, and the C5 drops a counter lower than the last one it saw (an overtaken request would
+    /// be refused as a replay).
     private func request(_ op: LinkProto.Op, body: [UInt8] = []) async throws -> [UInt8] {
+        let previous = lastRequest
+        let task = Task { () async throws -> [UInt8] in
+            await previous?.value
+            return try await self.send(op, body: body)
+        }
+        lastRequest = Task { _ = try? await task.value }
+        return try await task.value
+    }
+
+    private func send(_ op: LinkProto.Op, body: [UInt8]) async throws -> [UInt8] {
         guard var p = pairing else { throw LinkError.notPaired }
         guard connection != nil else { throw LinkError.notFound }
         // Must grow on every request, even after this app's data was lost: seconds since 2024 x 16
